@@ -46,3 +46,33 @@ class ResearchProjectTest(unittest.TestCase):
             changed = Path(folder) / "changed.md"
             self.assertEqual(command("draft", str(changed)).returncode, 1)
             self.assertFalse(changed.exists())
+            self.assertEqual(command("import", str(bundle), "--sha256", fingerprint).returncode, 1)
+
+    def test_large_workflow_evidence_round_trip(self):
+        cli = ROOT / "plugins/exoverse/bin/exoverse-plugin"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            names = [f"s{i:02d}" + "x" * 61 for i in range(32)]
+            actions = [f"a{i:02d}" + "x" * 61 for i in range(12)]
+            states = {state: {action: names[i + 1] for action in actions}
+                      for i, state in enumerate(names[:-1])}
+            states[names[-1]] = {}
+            policy = {state: actions[0] for state in names[:-1]}
+            workflow = {"initial": names[0], "states": states,
+                        "criteria": {"goal": names[-1], "within_steps": 30},
+                        "policies": {"baseline": policy, "candidate": policy}, "max_steps": 30}
+            spec = root / "spec.json"
+            spec.write_text(json.dumps(workflow, separators=(",", ":")))
+            self.assertLess(spec.stat().st_size, 65536)
+            def run(*args):
+                result = subprocess.run([sys.executable, str(cli), *map(str, args)], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return json.loads(result.stdout)
+            sender, recipient, evidence = root / "sender.sqlite", root / "recipient.sqlite", root / "evidence.json"
+            run("project", sender, "init", "--question", "Long workflow")
+            fingerprint = run("project", sender, "run", spec)["sha256"]
+            run("project", sender, "export", fingerprint, evidence)
+            self.assertGreater(evidence.stat().st_size, 65536)
+            self.assertTrue(run("workflow", "verify", evidence, "--sha256", fingerprint)["verified"])
+            run("project", recipient, "init", "--question", "Replay")
+            self.assertEqual(run("project", recipient, "import", evidence, "--sha256", fingerprint)["sha256"], fingerprint)

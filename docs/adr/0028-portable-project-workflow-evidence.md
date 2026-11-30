@@ -27,3 +27,6 @@ to separate provider receipts. Existing databases remain readable.
 The project regression exercises export, refusal to overwrite, rejection of
 the wrong fingerprint, import into a separate project, and rejection of
 altered stored evidence during draft export.
+
+A 64 KiB workflow may produce a larger trace. Evidence reads and writes
+use a separate 256 KiB bound. Imports refuse a corrupt duplicate.

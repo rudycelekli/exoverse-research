@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 
-from workflow_study import LIVE_SCHEMA, canonical, digest, read, run, verify_evidence
+from workflow_study import EVIDENCE_LIMIT, LIVE_SCHEMA, canonical, digest, read, run, verify_evidence
 
 
 def cli(argv):
@@ -48,10 +48,16 @@ def cli(argv):
                     if args.command == "run":
                         evidence = canonical(run(json.loads(read(args.workflow))))
                     else:
-                        evidence = read(args.evidence)
+                        evidence = read(args.evidence, EVIDENCE_LIMIT)
                         verify_evidence(evidence, args.sha256)
                     fingerprint = digest(evidence)
-                    db.execute("INSERT OR IGNORE INTO studies VALUES (?, ?)", (fingerprint, evidence))
+                    if len(evidence) > EVIDENCE_LIMIT:
+                        raise ValueError("Evidence exceeds 256 KiB.")
+                    inserted = db.execute("INSERT OR IGNORE INTO studies VALUES (?, ?)", (fingerprint, evidence))
+                    if not inserted.rowcount:
+                        stored, = db.execute("SELECT evidence FROM studies WHERE digest = ?", (fingerprint,)).fetchone()
+                        if stored != evidence:
+                            raise ValueError("The project contains different evidence under this fingerprint.")
                     result = {"sha256": fingerprint}
                 elif args.command == "export":
                     row = db.execute("SELECT evidence FROM studies WHERE digest = ?", (args.fingerprint,)).fetchone()

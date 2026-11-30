@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 from paired_study import digest
 from starter_study import canonical
 
-LIMIT = 65536
+LIMIT = 64 * 1024
+EVIDENCE_LIMIT = 256 * 1024
 SCHEMA = "exoverse.workflow-study.v1"
 LIVE_SCHEMA = "exoverse.live-workflow-study.v1"
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
@@ -27,11 +28,11 @@ def name(value):
     return value
 
 
-def read(path):
+def read(path, limit=LIMIT):
     with path.open("rb") as stream:
-        raw = stream.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise ValueError("File exceeds 64 KiB.")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"File exceeds {limit // 1024} KiB.")
     return raw
 
 
@@ -206,12 +207,12 @@ def cli(argv):
         if args.mode in {"run", "live"}:
             result = run_live(args) if args.mode == "live" else run(json.loads(read(args.spec)))
             raw = canonical(result)
-            if len(raw) > LIMIT:
-                raise ValueError("Evidence exceeds 64 KiB.")
+            if len(raw) > EVIDENCE_LIMIT:
+                raise ValueError("Evidence exceeds 256 KiB.")
             with args.out.open("xb") as out:
                 out.write(raw)
         else:
-            raw = read(args.evidence)
+            raw = read(args.evidence, EVIDENCE_LIMIT)
             result = verify_evidence(raw, args.sha256)
         print(json.dumps({"sha256": digest(raw), "verified": args.mode == "verify",
                           "episodes": result["episodes"],
