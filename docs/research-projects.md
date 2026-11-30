@@ -151,3 +151,20 @@ their existing verification behavior and report `inputs_frozen: false`.
 The offline verifier also returns a `questions` array. Each entry shows the
 expected source span or abstention, both submissions and the outcome for each
 arm. Use it to review the individual cases behind the aggregate score.
+
+### Move verified workflow results between projects
+
+Use `project export` to recover a workflow evidence file from a project.
+Send the evidence and retain its SHA-256 separately. A recipient can import
+the evidence into their own project after replaying it against that fingerprint.
+
+```sh
+plugins/exoverse/bin/exoverse-plugin project study.sqlite export "$fingerprint" workflow-evidence.json
+plugins/exoverse/bin/exoverse-plugin project recipient.sqlite init --question "Can I reproduce these scores?"
+plugins/exoverse/bin/exoverse-plugin project recipient.sqlite import workflow-evidence.json --sha256 "$fingerprint"
+plugins/exoverse/bin/exoverse-plugin project recipient.sqlite draft reproduced-paper.md
+```
+
+Projects can include deterministic workflows and recorded agent workflow
+traces. Replay checks the recorded actions and scores. Agent execution and
+provider attribution need separate evidence.

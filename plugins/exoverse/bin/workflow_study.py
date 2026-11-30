@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 from paired_study import digest
 from starter_study import canonical
 
-LIMIT = 65536
+LIMIT = 64 * 1024
+EVIDENCE_LIMIT = 256 * 1024
 SCHEMA = "exoverse.workflow-study.v1"
 LIVE_SCHEMA = "exoverse.live-workflow-study.v1"
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
@@ -27,11 +28,11 @@ def name(value):
     return value
 
 
-def read(path):
+def read(path, limit=LIMIT):
     with path.open("rb") as stream:
-        raw = stream.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise ValueError("File exceeds 64 KiB.")
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError(f"File exceeds {limit // 1024} KiB.")
     return raw
 
 
@@ -175,6 +176,18 @@ def run_live(args):
         return live_result(prepared, controllers, versions)
 
 
+def verify_evidence(raw, fingerprint):
+    if digest(raw) != fingerprint:
+        raise ValueError("Evidence does not match the retained fingerprint.")
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("Expected workflow evidence.")
+    replayed = replay_live(result) if result.get("schema") == LIVE_SCHEMA else run(result.get("workflow"))
+    if canonical(replayed) != raw:
+        raise ValueError("The workflow evidence did not reproduce.")
+    return result
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin workflow")
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -194,20 +207,13 @@ def cli(argv):
         if args.mode in {"run", "live"}:
             result = run_live(args) if args.mode == "live" else run(json.loads(read(args.spec)))
             raw = canonical(result)
-            if len(raw) > LIMIT:
-                raise ValueError("Evidence exceeds 64 KiB.")
+            if len(raw) > EVIDENCE_LIMIT:
+                raise ValueError("Evidence exceeds 256 KiB.")
             with args.out.open("xb") as out:
                 out.write(raw)
         else:
-            raw = read(args.evidence)
-            if digest(raw) != args.sha256:
-                raise ValueError("Evidence does not match the retained fingerprint.")
-            result = json.loads(raw)
-            if not isinstance(result, dict):
-                raise ValueError("Expected workflow evidence.")
-            replayed = replay_live(result) if result.get("schema") == LIVE_SCHEMA else run(result.get("workflow"))
-            if canonical(replayed) != raw:
-                raise ValueError("The workflow evidence did not reproduce.")
+            raw = read(args.evidence, EVIDENCE_LIMIT)
+            result = verify_evidence(raw, args.sha256)
         print(json.dumps({"sha256": digest(raw), "verified": args.mode == "verify",
                           "episodes": result["episodes"],
                           **({"agent_invocations": result["agent_invocations"]} if result["schema"] == LIVE_SCHEMA else {}),

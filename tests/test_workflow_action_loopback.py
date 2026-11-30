@@ -62,7 +62,9 @@ class ActionLoopbackTest(unittest.TestCase):
                 for token, status in (("wrong", 401), (endpoint.token, 200)):
                     connection = UnixHTTPConnection(endpoint.socket_path)
                     try:
-                        connection.request("POST", "/v1/responses", b"{}", {"Authorization": "Bearer " + token})
+                        # Rejected requests close the socket before consuming a body.
+                        body = b"{}" if status == 200 else None
+                        connection.request("POST", "/v1/responses", body, {"Authorization": "Bearer " + token})
                         with connection.getresponse() as receipt:
                             self.assertEqual(receipt.status, status)
                             receipt.read()
