@@ -34,3 +34,18 @@ jobs:
           python3 scripts/build-research-zip.py . "$GITHUB_SHA" "$RUNNER_TEMP/research-first.zip"
           python3 scripts/build-research-zip.py . "$GITHUB_SHA" "$RUNNER_TEMP/research-second.zip"
           cmp "$RUNNER_TEMP/research-first.zip" "$RUNNER_TEMP/research-second.zip"
+      - name: Run and reproduce a study from the extracted archive
+        run: |
+          mkdir "$RUNNER_TEMP/author" "$RUNNER_TEMP/recipient"
+          unzip -q "$RUNNER_TEMP/research-first.zip" -d "$RUNNER_TEMP/author"
+          unzip -q "$RUNNER_TEMP/research-second.zip" -d "$RUNNER_TEMP/recipient"
+          plugin=plugins/exoverse/bin/exoverse-plugin
+          cd "$RUNNER_TEMP/author"
+          "./$plugin" paired run --question 'Does exploring less miss fewer rewards?' \
+            --baseline 200 --treatment 50 --prediction lower --out study > receipt.json
+          seal=$(python3 -c 'import json; print(json.load(open("receipt.json"))["sha256"])')
+          cd "$RUNNER_TEMP/recipient"
+          "./$plugin" paired verify "$RUNNER_TEMP/author/study" --sha256 "$seal"
+          "./$plugin" paired run --question 'Does exploring less miss fewer rewards?' \
+            --baseline 200 --treatment 50 --prediction lower --out reproduced
+          diff -r "$RUNNER_TEMP/author/study" reproduced

@@ -30,3 +30,7 @@ qualification workflow. Host install and study replay remain separate checks.
 Two builds from the same consistent revision must be byte-identical. A test
 revision with only the Codex plugin version changed must fail before creating
 the archive.
+
+The qualification workflow also extracts both archives into separate
+directories, runs the packaged CLI, and compares the reproduced study and
+paper byte for byte.
