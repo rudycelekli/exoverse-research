@@ -132,4 +132,11 @@ class PortkeyGateway:
             raise ValueError("Portkey request failed. The reservation remains held.") from None
         if len(data) > MAX_RESPONSE_BYTES:
             raise ValueError("Portkey response exceeded the workflow size limit.")
+        if self._budget.binding is not None:
+            try:
+                response = json.loads(data)
+            except (ValueError, RecursionError):
+                raise ValueError("Portkey returned invalid JSON. The reservation remains held.") from None
+            if not isinstance(response, dict) or response.get("model") != policy.model:
+                raise ValueError("Portkey response model differs from the frozen policy. The reservation remains held.")
         return data
