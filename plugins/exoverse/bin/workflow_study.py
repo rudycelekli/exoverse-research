@@ -13,6 +13,7 @@ LIMIT = 64 * 1024
 EVIDENCE_LIMIT = 256 * 1024
 SCHEMA = "exoverse.workflow-study.v1"
 LIVE_SCHEMA = "exoverse.live-workflow-study.v1"
+CHECKPOINT_SCHEMA = "exoverse.workflow-checkpoint.v1"
 NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}")
 
 
@@ -188,6 +189,37 @@ def verify_evidence(raw, fingerprint):
     return result
 
 
+def checkpoint(spec, policy, steps):
+    episode = run(spec)["episodes"].get(policy)
+    if episode is None or type(steps) is not int or not 0 <= steps < len(episode["trace"]):
+        raise ValueError("Choose a policy and a step before the workflow ends.")
+    return {"schema": CHECKPOINT_SCHEMA, "workflow": spec, "policy": policy,
+            "prefix": episode["trace"][:steps]}
+
+
+def restore_checkpoint(raw, fingerprint, action=None):
+    if digest(raw) != fingerprint:
+        raise ValueError("Checkpoint does not match the retained fingerprint.")
+    saved = mapping(json.loads(raw), {"schema", "workflow", "policy", "prefix"}, "Checkpoint")
+    if saved["schema"] != CHECKPOINT_SCHEMA or not isinstance(saved["prefix"], list):
+        raise ValueError("Expected a finite-workflow checkpoint.")
+    spec, policy, steps = saved["workflow"], name(saved["policy"]), len(saved["prefix"])
+    if canonical(checkpoint(spec, policy, steps)) != raw:
+        raise ValueError("Checkpoint prefix did not reproduce.")
+    if action is None:
+        episode = run(spec)["episodes"][policy]
+    else:
+        def controller(label):
+            def choose(observation):
+                if label == policy and len(observation["trace"]) == steps:
+                    return action
+                return spec["policies"][label][observation["state"]]
+            return choose
+        episode = run(spec, {label: controller(label) for label in spec["policies"]})["episodes"][policy]
+    return {"checkpoint_sha256": fingerprint, "verified": True,
+            "next_transition": episode["trace"][steps], "model_calls": 0}
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin workflow")
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -202,8 +234,27 @@ def cli(argv):
     verify = sub.add_parser("verify")
     verify.add_argument("evidence", type=Path)
     verify.add_argument("--sha256", required=True)
+    save = sub.add_parser("checkpoint")
+    save.add_argument("spec", type=Path)
+    save.add_argument("--policy", required=True)
+    save.add_argument("--steps", required=True, type=int)
+    save.add_argument("--out", required=True, type=Path)
+    restore = sub.add_parser("restore")
+    restore.add_argument("checkpoint", type=Path)
+    restore.add_argument("--sha256", required=True)
+    restore.add_argument("--action")
     args = parser.parse_args(argv)
     try:
+        if args.mode == "checkpoint":
+            result = checkpoint(json.loads(read(args.spec)), args.policy, args.steps)
+            raw = canonical(result)
+            with args.out.open("xb") as destination:
+                destination.write(raw)
+            print(json.dumps({"sha256": digest(raw), "model_calls": 0}))
+            return 0
+        if args.mode == "restore":
+            print(json.dumps(restore_checkpoint(read(args.checkpoint, EVIDENCE_LIMIT), args.sha256, args.action)))
+            return 0
         if args.mode in {"run", "live"}:
             result = run_live(args) if args.mode == "live" else run(json.loads(read(args.spec)))
             raw = canonical(result)
