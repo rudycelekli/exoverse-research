@@ -116,6 +116,7 @@ class PortkeyGateway:
             payload["store"] = False
         headers = {
             "Content-Type": "application/json",
+            "User-Agent": "Exoverse-Research/0.6.7",
             "x-portkey-api-key": self._key,
             "x-portkey-provider": provider,
         }
