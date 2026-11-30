@@ -16,9 +16,11 @@ class EnvironmentInventoryTest(unittest.TestCase):
         self.assertEqual(set(adapters), {"finite-workflow", "harbor", "native-agent-workflow"})
         self.assertEqual(adapters["finite-workflow"]["restore"], "workflow restore")
         self.assertIsNone(adapters["harbor"]["restore"])
-        self.assertIsNone(adapters["native-agent-workflow"]["run"])
+        self.assertEqual(adapters["native-agent-workflow"]["run"], "workflow live")
+        self.assertFalse(adapters["native-agent-workflow"]["run_controls"]["spend_cap"])
+        self.assertFalse(adapters["native-agent-workflow"]["run_controls"]["os_isolation"])
         for adapter in adapters.values():
-            self.assertEqual(adapter["verify_requirements"], ["python3"])
+            self.assertEqual(adapter["verify_requirements"], ["python>=3.9"])
             for action in ("run", "verify", "checkpoint", "restore", "evidence_import"):
                 if adapter.get(action):
                     subprocess.run([*launcher, *adapter[action].split(), "--help"],

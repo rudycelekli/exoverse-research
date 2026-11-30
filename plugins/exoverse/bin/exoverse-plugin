@@ -21,14 +21,17 @@ def main(argv):
             "adapters": [
                 {"id": "finite-workflow", "run": "workflow run", "verify": "workflow verify",
                  "checkpoint": "workflow checkpoint", "restore": "workflow restore",
-                 "run_requirements": ["python3"], "verify_requirements": ["python3"]},
+                 "run_requirements": ["python>=3.9"], "verify_requirements": ["python>=3.9"]},
                 {"id": "harbor", "run": None, "verify": "harbor verify",
                  "checkpoint": None, "restore": None, "evidence_import": "harbor import",
-                 "run_requirements": None, "verify_requirements": ["python3"],
-                 "external_run_requirements": ["python3", "harbor", "docker"]},
-                {"id": "native-agent-workflow", "run": None, "verify": "workflow verify",
-                 "checkpoint": None, "restore": None, "run_requirements": None,
-                 "verify_requirements": ["python3"]},
+                 "run_requirements": None, "verify_requirements": ["python>=3.9"],
+                 "external_run_requirements": ["python>=3.9", "harbor", "docker"]},
+                {"id": "native-agent-workflow", "run": "workflow live", "verify": "workflow verify",
+                 "checkpoint": None, "restore": None,
+                 "run_requirements": ["python>=3.9", "Claude Code CLI", "Codex CLI", "configured model access"],
+                 "verify_requirements": ["python>=3.9"],
+                 "run_controls": {"explicit_model_calls_opt_in": True, "invocation_cap": True,
+                                  "spend_cap": False, "os_isolation": False}},
             ],
         }, indent=2))
         return 0

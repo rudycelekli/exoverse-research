@@ -14,5 +14,7 @@ Run `plugins/exoverse/bin/exoverse-plugin environments` for the JSON inventory
 that ships with the plugin. A null command means that action is unavailable
 in the standalone package. Harbor trials run in a separate Harbor and
 Docker environment. The plugin can import and verify their retained evidence.
-All listed verifiers use only Python. The native-agent entry lists offline verification only. Its live runner has
-separate model access and execution requirements.
+All listed verifiers use Python 3.9 or later. The native-agent entry exposes
+`workflow live` for installed Claude Code and Codex CLIs with configured model
+access. The command requires explicit model-call opt-in and caps invocations.
+It runs the CLIs on the host and supplies no spend cap.
