@@ -82,6 +82,14 @@ class LiveWorkflowTest(unittest.TestCase):
             report = json.loads(subprocess.check_output([*replay, result["sha256"]], cwd=recipient, env=offline))
             self.assertTrue(report["verified"])
             self.assertEqual(report["model_calls"], 0)
+            project = [sys.executable, str(PLUGIN), "project", str(recipient / "study.sqlite")]
+            subprocess.check_output([*project, "init", "--question", "Compare recorded traces"], cwd=recipient, env=offline)
+            subprocess.check_output([*project, "import", str(evidence), "--sha256", result["sha256"]], cwd=recipient, env=offline)
+            subprocess.check_output([*project, "export", result["sha256"], "exchange.json"], cwd=recipient, env=offline)
+            self.assertEqual((recipient / "exchange.json").read_bytes(), evidence.read_bytes())
+            subprocess.check_output([*project, "draft", "paper.md"], cwd=recipient, env=offline)
+            self.assertIn("Recorded agent actions", (recipient / "paper.md").read_text())
+
             edited = json.loads(evidence.read_bytes())
             edited["episodes"]["claude"]["trace"][0]["action"] = "submit"
             altered = json.dumps(edited, sort_keys=True, separators=(",", ":")).encode()
