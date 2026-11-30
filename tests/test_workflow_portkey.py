@@ -37,6 +37,7 @@ class PortkeyGatewayTest(unittest.TestCase):
                 request = call.args[0]
                 self.assertEqual(request.full_url, "https://api.portkey.ai/v1" + endpoint)
                 self.assertEqual(request.get_header("X-portkey-provider"), route)
+                self.assertEqual(request.get_header("User-agent"), "Exoverse-Research/0.6.7")
             with self.assertRaises(BudgetRefused):
                 gateway.forward("codex", "/responses", codex)
             self.assertEqual(gateway._opener.open.call_count, 2)
