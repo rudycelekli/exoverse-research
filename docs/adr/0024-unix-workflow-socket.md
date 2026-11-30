@@ -36,3 +36,14 @@ credentials and duplicate turns were refused. Two mocked upstream requests
 exhausted the fixture's shared ledger ceiling. Offline verification checked
 the retained receipt and its fingerprint. The fixture used HTTP test clients,
 with no provider traffic or native CLI execution in Docker.
+
+A subsequent Linux arm64 run exercised the real Claude Code 2.1.322 and
+Codex 0.167.0-alpha.3.2 binaries, extracted from integrity-checked registry
+archives. Each used a separate network-disabled container with its own
+socket mount. Both returned the expected action for the same synthetic
+observation and each direct IPv4 connection failed as unreachable. The
+sidecar enforced the 32-token fixture limit on each tool-free request,
+committed two 100-dollar fixture holds, and refused a third hold.
+A separate offline process verified the retained receipt fingerprint,
+arm outcomes and budget invariants. This qualifies the native socket and
+reservation path with a mocked upstream. The run made zero provider calls.
