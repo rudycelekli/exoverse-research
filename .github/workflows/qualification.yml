@@ -29,3 +29,8 @@ jobs:
           python3 -m unittest discover -s tests -p 'test_*.py' -v
       - name: Replay the alignment demo
         run: sh examples/replay-alignment-study.sh
+      - name: Build the offline research package twice
+        run: |
+          python3 scripts/build-research-zip.py . "$GITHUB_SHA" "$RUNNER_TEMP/research-first.zip"
+          python3 scripts/build-research-zip.py . "$GITHUB_SHA" "$RUNNER_TEMP/research-second.zip"
+          cmp "$RUNNER_TEMP/research-first.zip" "$RUNNER_TEMP/research-second.zip"
