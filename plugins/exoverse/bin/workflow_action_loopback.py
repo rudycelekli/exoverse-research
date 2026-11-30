@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from socketserver import UnixStreamServer
 import json
 import re
 from secrets import token_urlsafe
@@ -17,10 +19,11 @@ from workflow_request_budget import BudgetRefused
 class LoopbackEndpoint:
     base_url: str
     token: str
+    socket_path: str = ""
 
 
 @contextmanager
-def action_loopback(agent, bridge):
+def action_loopback(agent, bridge, *, socket_path=None):
     if agent not in {"claude", "codex"}:
         raise ValueError("Unknown native workflow agent.")
     token = token_urlsafe(32)
@@ -78,11 +81,23 @@ def action_loopback(agent, bridge):
                 return
             self._write(200, "text/event-stream", reply)
 
-    with HTTPServer(("127.0.0.1", 0), Handler) as server:
-        worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
-        worker.start()
-        try:
-            yield LoopbackEndpoint(f"http://127.0.0.1:{server.server_port}", token)
-        finally:
-            server.shutdown()
-            worker.join()
+    if socket_path is None:
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        endpoint = LoopbackEndpoint(f"http://127.0.0.1:{server.server_port}", token)
+    else:
+        path = Path(socket_path)
+        server = UnixStreamServer(str(path), Handler)
+        endpoint = LoopbackEndpoint("", token, str(path))
+
+    try:
+        with server:
+            worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+            worker.start()
+            try:
+                yield endpoint
+            finally:
+                server.shutdown()
+                worker.join()
+    finally:
+        if socket_path is not None:
+            path.unlink()
