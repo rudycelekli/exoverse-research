@@ -21,13 +21,14 @@ def main(argv):
             "adapters": [
                 {"id": "finite-workflow", "run": "workflow run", "verify": "workflow verify",
                  "checkpoint": "workflow checkpoint", "restore": "workflow restore",
-                 "runtime": ["python3"], "model_calls_required": False},
+                 "run_requirements": ["python3"], "verify_requirements": ["python3"]},
                 {"id": "harbor", "run": None, "verify": "harbor verify",
                  "checkpoint": None, "restore": None, "evidence_import": "harbor import",
-                 "runtime": ["python3", "harbor", "docker"], "model_calls_required": False},
+                 "run_requirements": None, "verify_requirements": ["python3"],
+                 "external_run_requirements": ["python3", "harbor", "docker"]},
                 {"id": "native-agent-workflow", "run": None, "verify": "workflow verify",
-                 "checkpoint": None, "restore": None, "runtime": ["python3"],
-                 "model_calls_required": True},
+                 "checkpoint": None, "restore": None, "run_requirements": None,
+                 "verify_requirements": ["python3"]},
             ],
         }, indent=2))
         return 0

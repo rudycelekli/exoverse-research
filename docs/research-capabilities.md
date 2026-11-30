@@ -14,5 +14,5 @@ Run `plugins/exoverse/bin/exoverse-plugin environments` for the JSON inventory
 that ships with the plugin. A null command means that action is unavailable
 in the standalone package. Harbor trials run in a separate Harbor and
 Docker environment. The plugin can import and verify their retained evidence.
-The native-agent entry lists offline verification only. Its live runner has
+All listed verifiers use only Python. The native-agent entry lists offline verification only. Its live runner has
 separate model access and execution requirements.
