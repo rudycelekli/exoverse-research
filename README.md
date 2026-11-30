@@ -13,7 +13,7 @@ Open [first-environment.html](examples/browser/first-environment.html) from your
 ## Start here
 
 1. Open a new empty project folder. You'll need Claude Code or Codex CLI and Python 3.9 or newer. Check Python with `python3 --version`.
-2. Install the plugin with the commands for your host below. Open a new session in the same project.
+2. Download the [0.6.7 release ZIP and checksum](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.7). Verify the ZIP with `shasum -a 256 -c exoverse-research-0.6.7.zip.sha256` and extract it. Run the install commands below from the extracted folder containing `PACKAGE-MANIFEST.json`. Then open a new agent session in the empty project.
 3. Paste this into your agent.
 
    > Run my first Exoverse starter study without a prediction. Use the installed Exoverse tool. Tell me what the study compared, what it measured, and what I can conclude from this simulation.
@@ -21,14 +21,14 @@ Open [first-environment.html](examples/browser/first-environment.html) from your
 ### Claude Code
 
 ```sh
-claude plugin marketplace add https://github.com/rudycelekli/exoverse-research.git
+claude plugin marketplace add "$PWD"
 claude plugin install exoverse@exoverse-research
 ```
 
 ### Codex CLI
 
 ```sh
-codex plugin marketplace add https://github.com/rudycelekli/exoverse-research.git
+codex plugin marketplace add "$PWD"
 codex plugin add exoverse@exoverse-research
 ```
 
@@ -63,7 +63,7 @@ See [advanced examples](docs/advanced.md) for monitoring incorrect completion re
 
 ## Bring your own data and workflows
 
-The 0.6.7 candidate can analyze matched scores, score supplied answers against
+Exoverse Research 0.6.7 can analyze matched scores, score supplied answers against
 a locked reference key, collect paired outputs from local Ollama, and verify
 the complete experiment. See the [model experiment guide](docs/model-experiments.md) for commands. Start with the [workflow study guide](docs/workflow-study.md)
 to model a workflow with its own actions and success criteria. Run it with
@@ -73,4 +73,4 @@ Keep related workflow studies together and export a replay-checked draft with [r
 
 ## Version and license
 
-[Exoverse Research 0.6.6](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.6) is released under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The release page provides the published ZIP and its checksum. The ZIP contains its own manifest. The checked-in manifest records an earlier 0.6.7 candidate snapshot. A fresh release build needs its own manifest and qualification.
+[Exoverse Research 0.6.7](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.7) is released under Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The release page provides the published ZIP and its checksum. The ZIP contains its own manifest. The checked-in manifest records an earlier 0.6.7 candidate snapshot. A fresh release build needs its own manifest and qualification.
