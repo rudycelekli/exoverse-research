@@ -1,11 +1,13 @@
 """Exercise archive version checks against exact committed bytes."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILDER = ROOT / "scripts/build-research-zip.py"
@@ -45,6 +47,14 @@ class ReleaseArchiveTest(unittest.TestCase):
             archive, result = build("consistent")
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue(archive.is_file())
+            with zipfile.ZipFile(archive) as package:
+                manifest = json.loads(package.read("PACKAGE-MANIFEST.json"))
+                self.assertEqual(manifest["source_revision"], baseline)
+                self.assertCountEqual(package.namelist(), ["PACKAGE-MANIFEST.json", *manifest["files"]])
+                for name, record in manifest["files"].items():
+                    payload = package.read(name)
+                    self.assertEqual(len(payload), record["bytes"], name)
+                    self.assertEqual(hashlib.sha256(payload).hexdigest(), record["sha256"], name)
             for path, component in targets:
                 with self.subTest(component=component):
                     git("reset", "--hard", baseline)
