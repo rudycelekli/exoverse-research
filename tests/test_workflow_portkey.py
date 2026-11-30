@@ -86,7 +86,7 @@ class PortkeyGatewayTest(unittest.TestCase):
             ledger = Path(root) / "approved.sqlite"
             replacement = Path(root) / "replacement.sqlite"
             protocol = "a" * 64
-            policy = ModelPolicy("fixed-model", 100_000, 500, 999, 200)
+            policy = ModelPolicy("fixed-model", 100_000, 500, 399, 200)
             models = {"claude": policy, "codex": policy}
             fingerprint = pilot_policy_sha256(protocol, models)
             binding = RequestBudget(ledger).initialize(
@@ -109,10 +109,22 @@ class PortkeyGatewayTest(unittest.TestCase):
                 unbound.forward("codex", "/responses", body)
             unbound._opener.open.assert_not_called()
 
-            for instance in (gateway(ledger), gateway(ledger)):
+            for data, error in (
+                (b'{"model":"alternate-model"}', "response model differs"),
+                (b'{}', "response model differs"),
+                (b'not JSON', "invalid JSON"),
+                (b'{"model":"fixed-model"}', None),
+                (b'{"model":"fixed-model"}', None),
+            ):
+                instance = gateway(ledger)
                 instance._opener = MagicMock()
-                instance._opener.open.return_value.__enter__.return_value.read.return_value = b"fixture"
-                self.assertEqual(instance.forward("codex", "/responses", body), b"fixture")
+                instance._opener.open.return_value.__enter__.return_value.read.return_value = data
+                if error:
+                    with self.assertRaisesRegex(ValueError, error):
+                        instance.forward("codex", "/responses", body)
+                else:
+                    self.assertEqual(instance.forward("codex", "/responses", body), data)
+                instance._opener.open.assert_called_once()
             for path in (ledger, replacement):
                 instance = gateway(path)
                 instance._opener = MagicMock()
