@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 
-from workflow_study import canonical, digest, read, run
+from workflow_study import LIVE_SCHEMA, canonical, digest, read, run, verify_evidence
 
 
 def cli(argv):
@@ -18,6 +18,12 @@ def cli(argv):
     create.add_argument("--question", required=True)
     launch = commands.add_parser("run")
     launch.add_argument("workflow", type=Path)
+    collect = commands.add_parser("import")
+    collect.add_argument("evidence", type=Path)
+    collect.add_argument("--sha256", required=True)
+    share = commands.add_parser("export")
+    share.add_argument("fingerprint")
+    share.add_argument("output", type=Path)
     commands.add_parser("list")
     draft = commands.add_parser("draft")
     draft.add_argument("output", type=Path)
@@ -38,11 +44,24 @@ def cli(argv):
         else:
             with closing(sqlite3.connect(path.as_uri() + "?mode=rw", uri=True)) as db, db:
                 question, = db.execute("SELECT question FROM project").fetchone()
-                if args.command == "run":
-                    evidence = canonical(run(json.loads(read(args.workflow))))
+                if args.command in {"run", "import"}:
+                    if args.command == "run":
+                        evidence = canonical(run(json.loads(read(args.workflow))))
+                    else:
+                        evidence = read(args.evidence)
+                        verify_evidence(evidence, args.sha256)
                     fingerprint = digest(evidence)
                     db.execute("INSERT OR IGNORE INTO studies VALUES (?, ?)", (fingerprint, evidence))
                     result = {"sha256": fingerprint}
+                elif args.command == "export":
+                    row = db.execute("SELECT evidence FROM studies WHERE digest = ?", (args.fingerprint,)).fetchone()
+                    if row is None:
+                        raise ValueError("Study fingerprint was not found in this project.")
+                    evidence, = row
+                    verify_evidence(evidence, args.fingerprint)
+                    with args.output.open("xb") as destination:
+                        destination.write(evidence)
+                    result = {"sha256": args.fingerprint, "evidence": str(args.output)}
                 elif args.command == "list":
                     rows = db.execute("SELECT digest FROM studies ORDER BY rowid")
                     result = {"question": question, "studies": [fingerprint for fingerprint, in rows]}
@@ -53,7 +72,7 @@ def cli(argv):
                     result["draft"] = str(args.output)
         print(json.dumps(result))
         return 0
-    except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError) as error:
+    except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError, KeyError, AttributeError) as error:
         print(json.dumps({"error": str(error)}))
         return 1
 
@@ -62,14 +81,16 @@ def export_draft(output, question, rows):
     if not rows:
         raise ValueError("Run a study before exporting a draft.")
     lines = ["# Research draft", "", "## Research question", "", question, "",
-             "## Methods", "", "Deterministic policies were evaluated on the workflow recorded with each study.",
-             "Each result was replayed from its saved workflow during export.", "", "## Results", ""]
+             "## Methods", "", "Each result was replayed from its saved workflow during export.",
+             "Recorded agent actions can be rescored offline. Replay does not rerun the agents or establish provider identity.",
+             "", "## Results", ""]
     for fingerprint, evidence in rows:
-        result = json.loads(evidence)
-        if (not isinstance(result, dict) or fingerprint != digest(evidence)
-                or evidence != canonical(run(result.get("workflow")))):
-            raise ValueError("Stored study evidence did not reproduce.")
-        lines.extend([f"### Study `{fingerprint}`", "", "```json",
+        try:
+            result = verify_evidence(evidence, fingerprint)
+        except (ValueError, TypeError, RecursionError, KeyError, AttributeError) as error:
+            raise ValueError("Stored study evidence did not reproduce.") from error
+        kind = "Recorded agent actions" if result["schema"] == LIVE_SCHEMA else "Deterministic policies"
+        lines.extend([f"### Study `{fingerprint}`", "", kind, "", "```json",
                       json.dumps(result["episodes"], indent=2), "```", ""])
     lines.extend(["## Limitations", "", "Results describe the recorded workflows and policies. "
                   "Generalization and causal claims require separate evidence.", ""])

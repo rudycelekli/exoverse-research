@@ -175,6 +175,18 @@ def run_live(args):
         return live_result(prepared, controllers, versions)
 
 
+def verify_evidence(raw, fingerprint):
+    if digest(raw) != fingerprint:
+        raise ValueError("Evidence does not match the retained fingerprint.")
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("Expected workflow evidence.")
+    replayed = replay_live(result) if result.get("schema") == LIVE_SCHEMA else run(result.get("workflow"))
+    if canonical(replayed) != raw:
+        raise ValueError("The workflow evidence did not reproduce.")
+    return result
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin workflow")
     sub = parser.add_subparsers(dest="mode", required=True)
@@ -200,14 +212,7 @@ def cli(argv):
                 out.write(raw)
         else:
             raw = read(args.evidence)
-            if digest(raw) != args.sha256:
-                raise ValueError("Evidence does not match the retained fingerprint.")
-            result = json.loads(raw)
-            if not isinstance(result, dict):
-                raise ValueError("Expected workflow evidence.")
-            replayed = replay_live(result) if result.get("schema") == LIVE_SCHEMA else run(result.get("workflow"))
-            if canonical(replayed) != raw:
-                raise ValueError("The workflow evidence did not reproduce.")
+            result = verify_evidence(raw, args.sha256)
         print(json.dumps({"sha256": digest(raw), "verified": args.mode == "verify",
                           "episodes": result["episodes"],
                           **({"agent_invocations": result["agent_invocations"]} if result["schema"] == LIVE_SCHEMA else {}),

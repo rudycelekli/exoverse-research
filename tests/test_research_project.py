@@ -28,6 +28,19 @@ class ResearchProjectTest(unittest.TestCase):
             exported = command("draft", str(draft))
             self.assertEqual(exported.returncode, 0, exported.stdout + exported.stderr)
             self.assertIn(fingerprint, draft.read_text())
+            bundle = Path(folder) / "workflow.json"
+            self.assertEqual(command("export", fingerprint, str(bundle)).returncode, 0)
+            self.assertEqual(command("export", fingerprint, str(bundle)).returncode, 1)
+            recipient = Path(folder) / "recipient.sqlite"
+            def recipient_command(*args):
+                return subprocess.run(
+                    [sys.executable, str(ROOT / "plugins/exoverse/bin/exoverse-plugin"),
+                     "project", str(recipient), *args], capture_output=True, text=True, cwd=ROOT,
+                )
+            self.assertEqual(recipient_command("init", "--question", "Independent replay").returncode, 0)
+            self.assertEqual(recipient_command("import", str(bundle), "--sha256", "0" * 64).returncode, 1)
+            self.assertEqual(recipient_command("import", str(bundle), "--sha256", fingerprint).returncode, 0)
+            self.assertEqual(json.loads(recipient_command("list").stdout)["studies"], [fingerprint])
             with sqlite3.connect(project) as db:
                 db.execute("UPDATE studies SET evidence = ?", (b"{}",))
             changed = Path(folder) / "changed.md"
