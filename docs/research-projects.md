@@ -183,8 +183,14 @@ plugin=plugins/exoverse/bin/exoverse-plugin
 "$plugin" project author.sqlite draft paper.md
 ```
 
-Share the paper, the two evidence files, the project question, and the retained
-fingerprints. In a separate project, the recipient uses the same question,
+Before sharing, inspect both evidence files. Harbor evidence includes trial
+configuration and may contain local paths or runtime metadata. Predictable
+answers can be guessed from their hashes. Use synthetic or sanitized inputs
+when preparing a shareable study, then freeze and run it again. Editing a
+sealed receipt changes its fingerprint.
+
+Send the recipient the reviewed paper, both evidence files, the project
+question, and the retained fingerprints. In a separate project, the recipient uses the same question,
 imports both files with their respective fingerprints, and runs
 `exoverse-plugin project recipient.sqlite verify paper.md`. Import order does
 not matter. Verification regenerates the paper and compares its bytes.

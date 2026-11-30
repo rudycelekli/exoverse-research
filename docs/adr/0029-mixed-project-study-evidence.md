@@ -20,7 +20,8 @@ would retain files without verifying their calculations.
 
 Independent recipients can reproduce the paper in any import order using the
 same project question. Harbor records and paired answer hashes retain their
-existing provenance limits. The draft uses the updated format.
+existing provenance limits. Harbor metadata and guessable answer hashes need
+review before sharing. The draft uses the updated format.
 
 ## Validation
 
