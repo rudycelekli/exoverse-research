@@ -1,6 +1,6 @@
 # More ways to use Exoverse
 
-Download and extract the [0.6.6 release ZIP](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.6). Run these commands from the extracted folder. `sha256` is the 64-character fingerprint printed by a study run. Save it separately from the files.
+Run these commands from the same verified ZIP you extracted during [setup](../README.md#start-here). `sha256` is the 64-character fingerprint printed by a study run. Save it separately from the files.
 
 ## Audit alerts about incorrect completion reports
 
