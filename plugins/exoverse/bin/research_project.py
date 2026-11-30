@@ -7,7 +7,33 @@ import os
 from pathlib import Path
 import sqlite3
 
-from workflow_study import EVIDENCE_LIMIT, LIVE_SCHEMA, canonical, digest, read, run, verify_evidence
+import answer_study
+import harbor_study
+from paired_study import replay_receipt
+from workflow_study import EVIDENCE_LIMIT, LIVE_SCHEMA, SCHEMA, canonical, digest, read, run
+from workflow_study import verify_evidence as verify_workflow
+
+def verified_study(raw, fingerprint):
+    result = json.loads(raw)
+    if not isinstance(result, dict):
+        raise ValueError("Expected a study evidence object.")
+    schema = result.get("schema")
+    if schema == harbor_study.SCHEMA:
+        report = harbor_study.verify_evidence(raw, fingerprint)
+        return ("Harbor trial comparison",
+                f"Scores recomputed from the retained trial records. AI judge status: {report['judge_status']}.",
+                report["results"])
+    if schema == answer_study.SCHEMA:
+        report = replay_receipt(raw, fingerprint)["receipt"]
+        return ("Paired exact-match answers",
+                "Scores recomputed against the retained answer key. Replay does not authenticate the original answers.",
+                report["pairs"])
+    if schema in {SCHEMA, LIVE_SCHEMA}:
+        report = verify_workflow(raw, fingerprint)
+        if schema == LIVE_SCHEMA:
+            return ("Recorded agent actions", "Replay rescores actions without rerunning agents or establishing provider identity.", report["episodes"])
+        return ("Deterministic policies", "Replayed the saved workflow and both policies.", report["episodes"])
+    raise ValueError("Unsupported project study evidence schema.")
 
 
 def cli(argv):
@@ -27,6 +53,8 @@ def cli(argv):
     commands.add_parser("list")
     draft = commands.add_parser("draft")
     draft.add_argument("output", type=Path)
+    check = commands.add_parser("verify")
+    check.add_argument("paper", type=Path)
     args = parser.parse_args(argv)
 
     try:
@@ -49,7 +77,7 @@ def cli(argv):
                         evidence = canonical(run(json.loads(read(args.workflow))))
                     else:
                         evidence = read(args.evidence, EVIDENCE_LIMIT)
-                        verify_evidence(evidence, args.sha256)
+                        verified_study(evidence, args.sha256)
                     fingerprint = digest(evidence)
                     if len(evidence) > EVIDENCE_LIMIT:
                         raise ValueError("Evidence exceeds 256 KiB.")
@@ -64,7 +92,7 @@ def cli(argv):
                     if row is None:
                         raise ValueError("Study fingerprint was not found in this project.")
                     evidence, = row
-                    verify_evidence(evidence, args.fingerprint)
+                    verified_study(evidence, args.fingerprint)
                     with args.output.open("xb") as destination:
                         destination.write(evidence)
                     result = {"sha256": args.fingerprint, "evidence": str(args.output)}
@@ -72,33 +100,38 @@ def cli(argv):
                     rows = db.execute("SELECT digest FROM studies ORDER BY rowid")
                     result = {"question": question, "studies": [fingerprint for fingerprint, in rows]}
                 else:
-                    rows = db.execute("SELECT digest, evidence FROM studies ORDER BY rowid").fetchall()
+                    rows = db.execute("SELECT digest, evidence FROM studies ORDER BY digest").fetchall()
                     result = {"question": question, "studies": [fingerprint for fingerprint, _ in rows]}
-                    export_draft(args.output, question, rows)
-                    result["draft"] = str(args.output)
+                    paper = render_draft(question, rows).encode()
+                    if args.command == "verify":
+                        with args.paper.open("rb") as supplied:
+                            if supplied.read(len(paper) + 1) != paper:
+                                raise ValueError("The project paper did not reproduce.")
+                        result["verified"] = True
+                    else:
+                        with args.output.open("xb") as draft:
+                            draft.write(paper)
+                        result["draft"] = str(args.output)
+                    result["paper_sha256"] = digest(paper)
         print(json.dumps(result))
         return 0
-    except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError, KeyError, AttributeError) as error:
+    except (OSError, sqlite3.Error, ValueError, TypeError, RecursionError, KeyError, AttributeError, IndexError) as error:
         print(json.dumps({"error": str(error)}))
         return 1
 
 
-def export_draft(output, question, rows):
+def render_draft(question, rows):
     if not rows:
         raise ValueError("Run a study before exporting a draft.")
     lines = ["# Research draft", "", "## Research question", "", question, "",
-             "## Methods", "", "Each result was replayed from its saved workflow during export.",
-             "Recorded agent actions can be rescored offline. Replay does not rerun the agents or establish provider identity.",
-             "", "## Results", ""]
+             "## Methods", "", "Every result was verified from the retained study evidence.", "", "## Results", ""]
     for fingerprint, evidence in rows:
         try:
-            result = verify_evidence(evidence, fingerprint)
-        except (ValueError, TypeError, RecursionError, KeyError, AttributeError) as error:
+            kind, method, scores = verified_study(evidence, fingerprint)
+        except (ValueError, TypeError, RecursionError, KeyError, AttributeError, IndexError) as error:
             raise ValueError("Stored study evidence did not reproduce.") from error
-        kind = "Recorded agent actions" if result["schema"] == LIVE_SCHEMA else "Deterministic policies"
-        lines.extend([f"### Study `{fingerprint}`", "", kind, "", "```json",
-                      json.dumps(result["episodes"], indent=2), "```", ""])
-    lines.extend(["## Limitations", "", "Results describe the recorded workflows and policies. "
+        lines.extend([f"### Study `{fingerprint}`", "", kind, "", method, "", "```json",
+                      json.dumps(scores, indent=2), "```", ""])
+    lines.extend(["## Limitations", "", "These studies use separate rubrics. Their scores are reported individually. "
                   "Generalization and causal claims require separate evidence.", ""])
-    with output.open("x", encoding="utf-8") as draft:
-        draft.write("\n".join(lines))
+    return "\n".join(lines)

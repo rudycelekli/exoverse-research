@@ -82,6 +82,19 @@ def compare(baseline, candidate, trials, parent_sha):
             "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
 
 
+def verify_evidence(raw, fingerprint):
+    if len(raw) > LIMIT:
+        raise ValueError("Harbor study evidence exceeds 64 KiB.")
+    if digest(raw) != fingerprint:
+        raise ValueError("Evidence fingerprint differs.")
+    supplied = decode(raw)
+    baseline = supplied["baseline"]
+    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)))
+    if canonical(report) != raw:
+        raise ValueError("Harbor results did not reproduce.")
+    return report
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin harbor")
     commands = parser.add_subparsers(dest="mode", required=True)
@@ -113,13 +126,7 @@ def cli(argv):
                 output.write(raw)
         else:
             raw = read(args.evidence)
-            if digest(raw) != args.sha256:
-                raise ValueError("Evidence fingerprint differs.")
-            supplied = decode(raw)
-            baseline = supplied["baseline"]
-            report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)))
-            if canonical(report) != raw:
-                raise ValueError("Harbor results did not reproduce.")
+            report = verify_evidence(raw, args.sha256)
             if args.draft:
                 question = report["baseline"]["protocol"]["question"]
                 with args.draft.open("x", encoding="utf-8") as draft:

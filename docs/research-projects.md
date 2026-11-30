@@ -168,3 +168,29 @@ plugins/exoverse/bin/exoverse-plugin project recipient.sqlite draft reproduced-p
 Projects can include deterministic workflows and recorded agent workflow
 traces. Replay checks the recorded actions and scores. Agent execution and
 provider attribution need separate evidence.
+
+### Combine Harbor and paired-answer results
+
+After running the Harbor example and a [paired exact-match study](model-experiments.md),
+use the fingerprints recorded by each runner. Import both evidence files into
+one project and export a paper.
+
+```sh
+plugin=plugins/exoverse/bin/exoverse-plugin
+"$plugin" project author.sqlite init --question "How do the approaches perform?"
+"$plugin" project author.sqlite import retrieval-run/evidence.json --sha256 "$harbor_sha"
+"$plugin" project author.sqlite import paired-run/study.json --sha256 "$answers_sha"
+"$plugin" project author.sqlite draft paper.md
+```
+
+Share the paper, the two evidence files, the project question, and the retained
+fingerprints. In a separate project, the recipient uses the same question,
+imports both files with their respective fingerprints, and runs
+`exoverse-plugin project recipient.sqlite verify paper.md`. Import order does
+not matter. Verification regenerates the paper and compares its bytes.
+
+The Harbor section recomputes scores from the retained trial records. For
+full corpus and raw-answer replay, also keep the Harbor run directory and use
+the retrieval verifier above. The paired section rechecks the exact-match
+calculation using the locked answer hashes. The paper reports both rubrics
+individually.
