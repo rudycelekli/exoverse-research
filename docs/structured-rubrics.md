@@ -94,3 +94,24 @@ needed before interpreting them as a population effect.
 Project drafts also reproduce the paired analysis from the verified receipt.
 Unmatched cases remain visible in coverage and are excluded from the paired
 delta. No separate analysis file is required for offline project review.
+
+## Link recorded Harbor outputs
+
+Prepare a JSON object with baseline and candidate keys, each mapping case
+IDs to JSON deliverable objects. Omit a case if its deliverable was not
+available. Imports that support `--retain-unscored` can carry a null
+output for an explicitly unscored Harbor arm. The strict importer requires
+two scored records.
+
+```sh
+"$plugin" harbor-rubric score harbor.json frozen.json outputs.json \
+  --harbor-sha256 "$harbor_sha" --rubric-sha256 "$rubric_sha" --out linked.json
+"$plugin" harbor-rubric verify linked.json --sha256 "$linked_sha"
+"$plugin" project recipient.sqlite import linked.json --sha256 "$linked_sha"
+```
+
+The link preserves the verified Harbor record, frozen rubric and supplied
+case outputs together. Its fingerprint binds those bytes for replay.
+Retain the original artifact trail to establish that the supplied outputs
+came from the stated trial. Freeze the rubric before collecting outputs
+when using this flow for a prospective study.

@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 
 import answer_study
+import harbor_rubric
 import harbor_study
 import rubric_study
 from paired_study import replay_receipt
@@ -24,6 +25,14 @@ def verified_study(raw, fingerprint):
         return ("Harbor trial comparison",
                 f"Scores recomputed from the retained trial records. AI judge status: {report['judge_status']}.",
                 report["results"])
+    if schema == harbor_rubric.SCHEMA:
+        report = harbor_rubric.verify_evidence(raw, fingerprint)
+        receipt = report["rubric_receipt"]
+        return ("Harbor comparison with structured rubric",
+                "Recomputed Harbor rewards and rubric outcomes for supplied JSON deliverables.",
+                {"harbor_sha256": report["harbor_sha256"], "harbor_results": report["harbor"]["results"],
+                 "rubric_sha256": receipt["rubric_sha256"], "cases": receipt["results"],
+                 "paired_analysis": rubric_study.paired_analysis(receipt, digest(canonical(receipt)))})
     if schema == rubric_study.RECEIPT:
         report = rubric_study.verify_evidence(raw, fingerprint)
         return ("Weighted structured-output rubric",
