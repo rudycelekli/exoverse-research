@@ -1,0 +1,18 @@
+name: Packaged Harbor controls
+on: [pull_request]
+permissions:
+  contents: read
+jobs:
+  controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/harbor"
+          "$RUNNER_TEMP/harbor/bin/pip" install harbor==0.25.0
+          python3 scripts/build-research-zip.py . "$GITHUB_SHA" "$RUNNER_TEMP/candidate.zip"
+          unzip -q "$RUNNER_TEMP/candidate.zip" -d "$RUNNER_TEMP/package"
+          "$RUNNER_TEMP/harbor/bin/python" tests/qualify_harbor_controls.py "$RUNNER_TEMP/package"
