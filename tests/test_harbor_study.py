@@ -24,11 +24,17 @@ class HarborStudyTest(unittest.TestCase):
                 self.assertEqual(done.returncode, code, done.stdout + done.stderr)
                 return json.loads(done.stdout)
 
+            rubric = write("rubric", {"schema": "exoverse.structured-rubric.v1",
+                                      "criteria": {"review": {"weight": 1, "required": True}},
+                                      "references": {"one": {"review": True}, "two": {"review": True}}})
+            frozen = root / "frozen"
+            rubric_sha = cli("rubric", "freeze", rubric, "--out", frozen)["sha256"]
+
             source = write("protocol", {
                 "question": "Does the agent change procedure compliance?",
                 "hypothesis": "The candidate complies more often.",
                 "environment": {"adapter": "harbor", "task_name": "review", "task_checksum": "fixture-checksum"},
-                "rubric": {"minimum_rewards": {"reviewed": 1}},
+                "rubric": {"minimum_rewards": {"reviewed": 1}, "structured_rubric_sha256": rubric_sha},
                 "judge": {"model": "planned"},
                 "seeds": [0],
                 "budget_microusd": 0,
@@ -78,11 +84,6 @@ class HarborStudyTest(unittest.TestCase):
             self.assertTrue(cli("project", recipient, "verify", paper)["verified"])
             paper.write_text(paper.read_text() + "Edited")
             cli("project", recipient, "verify", paper, code=1)
-            rubric = write("rubric", {"schema": "exoverse.structured-rubric.v1",
-                                      "criteria": {"review": {"weight": 1, "required": True}},
-                                      "references": {"one": {"review": True}, "two": {"review": True}}})
-            frozen = root / "frozen"
-            rubric_sha = cli("rubric", "freeze", rubric, "--out", frozen)["sha256"]
             outputs = write("outputs", {"baseline": {"one": {"review": False}},
                                         "candidate": {"one": {"review": True}, "two": {"review": True}}})
             linked = root / "linked"
@@ -98,6 +99,16 @@ class HarborStudyTest(unittest.TestCase):
             cli("project", sender, "draft", linked_paper)
             self.assertIn("Harbor comparison with structured rubric", linked_paper.read_text())
             self.assertTrue(cli("project", recipient, "verify", linked_paper)["verified"])
+            replacement = json.loads(frozen.read_bytes())
+            replacement["criteria"]["review"]["weight"] += 1
+            changed_rubric = write("changed-rubric", replacement)
+            changed_sha = hashlib.sha256(changed_rubric.read_bytes()).hexdigest()
+            rejected = root / "changed-rubric-link"
+            error = cli("harbor-rubric", "score", evidence, changed_rubric, outputs,
+                        "--harbor-sha256", imported["sha256"], "--rubric-sha256", changed_sha,
+                        "--out", rejected, code=1)
+            self.assertIn("differs from the frozen Harbor protocol", error["error"])
+            self.assertFalse(rejected.exists())
             drift = json.loads(linked.read_bytes())
             drift["outputs"]["baseline"]["one"]["review"] = True
             edited = write("edited-link", drift)
