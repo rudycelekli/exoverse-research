@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import shutil
 import stat
 from pathlib import Path
 
@@ -70,6 +71,19 @@ def verify_manifest(raw, fingerprint, task=None):
     return manifest
 
 
+def stage_task(task, raw, fingerprint, output):
+    verify_manifest(raw, fingerprint, task)
+    output.mkdir(mode=0o700)
+    try:
+        for arm in ("baseline", "candidate"):
+            destination = output / arm / task.name
+            shutil.copytree(task, destination, symlinks=True)
+            verify_manifest(raw, fingerprint, destination)
+    except (OSError, ValueError, RuntimeError):
+        shutil.rmtree(output)
+        raise
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin harbor")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -78,17 +92,19 @@ def cli(argv):
     freeze.add_argument("--out", type=Path, required=True)
     verify = commands.add_parser("task-verify")
     bind = commands.add_parser("task-bind")
-    for command in (verify, bind):
+    stage = commands.add_parser("task-stage")
+    for command in (verify, bind, stage):
         command.add_argument("task", type=Path)
         command.add_argument("manifest", type=Path)
         command.add_argument("--sha256", required=True)
     bind.add_argument("protocol", type=Path)
     bind.add_argument("--out", type=Path, required=True)
+    stage.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         manifest_path = args.out if args.command == "task-freeze" else args.manifest
         task_root = args.task.resolve()
-        paths = (manifest_path, args.out) if args.command == "task-bind" else (manifest_path,)
+        paths = (manifest_path, args.out) if args.command in {"task-bind", "task-stage"} else (manifest_path,)
         if any(path.resolve().is_relative_to(task_root) for path in paths):
             raise ValueError("Keep the manifest outside the task directory.")
         if args.command != "task-freeze":
@@ -100,7 +116,12 @@ def cli(argv):
         if len(raw) > EVIDENCE_LIMIT:
             raise ValueError("Task manifest exceeds the evidence limit.")
         report = {"sha256": digest(raw), "entries": len(manifest["entries"]), "model_calls": 0}
-        if args.command == "task-freeze":
+        if args.command == "task-stage":
+            stage_task(args.task, retained, args.sha256, args.out)
+            report["verified"] = True
+            report["task_dirs"] = {arm: str(args.out / arm / args.task.name)
+                                   for arm in ("baseline", "candidate")}
+        elif args.command == "task-freeze":
             with args.out.open("xb") as output:
                 output.write(raw)
         else:

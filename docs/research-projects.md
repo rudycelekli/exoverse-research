@@ -238,3 +238,14 @@ The importer checks the directory again and includes the manifest in
 the exported receipt. Offline verification checks its fingerprint and
 recomputes scores from the recorded rewards. Import does not establish
 which bytes the Harbor runner actually used.
+
+To prepare independent inputs for the two Harbor runs, stage the frozen task:
+
+```sh
+"$plugin" harbor task-stage /path/to/task task-manifest.json \
+  --sha256 "$manifest_sha" --out staged
+```
+
+The command creates and verifies separate baseline and candidate directories.
+It preserves the task directory name in both arms. It does not start Harbor
+or isolate the runtime. Use the printed paths in the two trial launches.

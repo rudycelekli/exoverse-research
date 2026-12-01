@@ -113,7 +113,7 @@ def verify_evidence(raw, fingerprint):
 
 
 def cli(argv):
-    if argv[:1] in (["task-freeze"], ["task-verify"], ["task-bind"]):
+    if argv[:1] in (["task-freeze"], ["task-verify"], ["task-bind"], ["task-stage"]):
         from harbor_task import cli as task_cli
 
         return task_cli(argv)

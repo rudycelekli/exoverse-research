@@ -36,3 +36,7 @@ For this manifest schema, Harbor import requires the directory and
 manifest, verifies both, and embeds the manifest in the study receipt.
 Replay checks its digest against the protocol. Existing Harbor receipts
 retain their historical representation.
+
+Task staging creates one verified copy per arm, each retaining the original
+task name. A failed copy or verification leaves no staged comparison.
+This prepares inputs for Harbor and does not launch or isolate the arms.

@@ -73,6 +73,18 @@ class HarborTaskManifestTest(unittest.TestCase):
             record = cli(*ingest, "--task-dir", copied, "--task-manifest", manifest)
             self.assertEqual(json.loads(bundle.read_bytes())["task_manifest"], json.loads(manifest.read_bytes()))
             self.assertTrue(cli("verify", bundle, "--sha256", record["sha256"])["verified"])
+            staged = root / "staged"
+            prepared = cli("task-stage", copied, manifest, "--sha256", frozen["sha256"], "--out", staged)
+            self.assertTrue(prepared["verified"])
+            baseline_task = Path(prepared["task_dirs"]["baseline"])
+            candidate_task = Path(prepared["task_dirs"]["candidate"])
+            self.assertEqual(baseline_task.name, candidate_task.name)
+            self.assertEqual(baseline_task.name, copied.name)
+            (baseline_task / "task.toml").write_text("changed after staging")
+            self.assertIn("differ from the frozen manifest",
+                          cli("task-verify", baseline_task, manifest, "--sha256", frozen["sha256"],
+                              status=1)["error"])
+            self.assertTrue(cli("task-verify", candidate_task, manifest, "--sha256", frozen["sha256"])["verified"])
             task = copied / "task.toml"
             raw = task.read_bytes()
             task.write_bytes(raw + b"\n")
