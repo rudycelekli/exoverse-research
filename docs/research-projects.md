@@ -217,3 +217,17 @@ Keep the manifest outside the task directory. Verification requires the task
 files, the manifest, and the independently retained fingerprint. The manifest
 contains paths and hashes, including paths to any hidden references. Review
 it before sharing. This check does not launch Harbor or certify the task.
+
+To bind those verified files and your draft rubric to the same protocol,
+create a Harbor research spec JSON using the fields in the frozen protocol
+section above. Then freeze it with the verified task manifest:
+
+```sh
+"$plugin" harbor task-bind /path/to/task task-manifest.json protocol.json \
+  --sha256 "$manifest_sha" --out baseline.json
+```
+
+The result prints the baseline fingerprint for `spec branch`. The frozen
+protocol includes the manifest fingerprint and the original rubric. Retain
+the manifest and both fingerprints. Validate the actual Harbor task name
+and checksum separately before running.

@@ -31,10 +31,37 @@ class HarborTaskManifestTest(unittest.TestCase):
             frozen = cli("task-freeze", original, "--out", manifest)
             verify = ("task-verify", copied, manifest, "--sha256", frozen["sha256"])
             self.assertTrue(cli(*verify)["verified"])
+            protocol = root / "study.json"
+            protocol.write_text(json.dumps({
+                "question": "Does fallback improve evidence handling?",
+                "hypothesis": "The fallback handles missing evidence.",
+                "environment": {"adapter": "harbor", "task_name": "review", "task_checksum": "fixture"},
+                "rubric": {"minimum_rewards": {"reviewed": 1}},
+                "judge": None, "seeds": [0], "budget_microusd": 0,
+                "stopping_rule": "One trial per arm.", "variables": {"agent": "nop"},
+            }))
+            baseline = root / "baseline.json"
+            bound = cli("task-bind", copied, manifest, protocol, "--sha256", frozen["sha256"],
+                        "--out", baseline)
+            plan = json.loads(baseline.read_bytes())["protocol"]
+            self.assertEqual(plan["environment"]["input_manifest_sha256"], frozen["sha256"])
+            self.assertEqual(plan["rubric"], {"minimum_rewards": {"reviewed": 1}})
+            replacement = root / "agent.json"
+            replacement.write_text('"oracle"')
+            candidate = root / "candidate.json"
+            subprocess.run([sys.executable, str(PLUGIN), "spec", "branch", str(baseline), "agent",
+                            str(replacement), "--parent-sha256", bound["sha256"], "--out", str(candidate)],
+                           check=True, capture_output=True)
+            child = json.loads(candidate.read_bytes())["protocol"]
+            self.assertEqual(child, {**plan, "variables": {"agent": "oracle"}})
             task = copied / "task.toml"
             raw = task.read_bytes()
             task.write_bytes(raw + b"\n")
             self.assertIn("differ from the frozen manifest", cli(*verify, status=1)["error"])
+            self.assertIn("differ from the frozen manifest",
+                          cli("task-bind", copied, manifest, protocol, "--sha256", frozen["sha256"],
+                              "--out", root / "rejected.json", status=1)["error"])
+            self.assertFalse((root / "rejected.json").exists())
             task.write_bytes(raw)
             task.chmod(task.stat().st_mode ^ 0o100)
             self.assertIn("executable permissions", cli(*verify, status=1)["error"])

@@ -6,7 +6,8 @@ import json
 import stat
 from pathlib import Path
 
-from workflow_study import EVIDENCE_LIMIT, canonical, digest, read
+from research_spec import freeze as freeze_protocol, load, protocol
+from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, read
 
 SCHEMA = "exoverse.harbor-task-manifest.v1"
 
@@ -45,6 +46,17 @@ def inventory(root):
     return {"schema": SCHEMA, "entries": entries}
 
 
+def bind_protocol(draft, fingerprint):
+    plan = protocol(draft)
+    environment = plan["environment"]
+    if environment.get("adapter") != "harbor":
+        raise ValueError("The protocol must use the Harbor adapter.")
+    prior = environment.get("input_manifest_sha256", fingerprint)
+    if prior != fingerprint:
+        raise ValueError("The protocol already binds a different Harbor task manifest.")
+    return freeze_protocol({**plan, "environment": {**environment, "input_manifest_sha256": fingerprint}})
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin harbor")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -52,15 +64,21 @@ def cli(argv):
     freeze.add_argument("task", type=Path)
     freeze.add_argument("--out", type=Path, required=True)
     verify = commands.add_parser("task-verify")
-    verify.add_argument("task", type=Path)
-    verify.add_argument("manifest", type=Path)
-    verify.add_argument("--sha256", required=True)
+    bind = commands.add_parser("task-bind")
+    for command in (verify, bind):
+        command.add_argument("task", type=Path)
+        command.add_argument("manifest", type=Path)
+        command.add_argument("--sha256", required=True)
+    bind.add_argument("protocol", type=Path)
+    bind.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         manifest_path = args.out if args.command == "task-freeze" else args.manifest
-        if manifest_path.resolve().is_relative_to(args.task.resolve()):
+        task_root = args.task.resolve()
+        paths = (manifest_path, args.out) if args.command == "task-bind" else (manifest_path,)
+        if any(path.resolve().is_relative_to(task_root) for path in paths):
             raise ValueError("Keep the manifest outside the task directory.")
-        if args.command == "task-verify":
+        if args.command != "task-freeze":
             retained = read(args.manifest, EVIDENCE_LIMIT)
             if digest(retained) != args.sha256:
                 raise ValueError("Manifest does not match its retained fingerprint.")
@@ -76,6 +94,14 @@ def cli(argv):
             if raw != retained:
                 raise ValueError("Task files or executable permissions differ from the frozen manifest.")
             report["verified"] = True
+            if args.command == "task-bind":
+                frozen = canonical(bind_protocol(load(args.protocol), report["sha256"]))
+                if len(frozen) > LIMIT:
+                    raise ValueError("Frozen protocol exceeds the input limit.")
+                with args.out.open("xb") as output:
+                    output.write(frozen)
+                report["manifest_sha256"] = report["sha256"]
+                report["sha256"] = digest(frozen)
         print(json.dumps(report))
         return 0
     except (OSError, ValueError, RuntimeError) as error:

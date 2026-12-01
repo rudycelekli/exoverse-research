@@ -27,3 +27,7 @@ file identity. Task admission and execution require separate checks.
 
 Freeze and verify a task copied to a new path. Reject changed content,
 new files, executable-bit drift and symbolic links.
+
+The CLI also binds a verified manifest to a draft Harbor protocol before
+freezing it. The resulting spec retains the rubric, and the standard
+one-variable branch command preserves that binding across arms.
