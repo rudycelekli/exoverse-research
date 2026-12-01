@@ -73,15 +73,16 @@ def verify_manifest(raw, fingerprint, task=None):
 
 def stage_task(task, raw, fingerprint, output):
     verify_manifest(raw, fingerprint, task)
+    destinations = {arm: output / arm / task.resolve().name for arm in ("baseline", "candidate")}
     output.mkdir(mode=0o700)
     try:
-        for arm in ("baseline", "candidate"):
-            destination = output / arm / task.name
+        for destination in destinations.values():
             shutil.copytree(task, destination, symlinks=True)
             verify_manifest(raw, fingerprint, destination)
     except (OSError, ValueError, RuntimeError):
         shutil.rmtree(output)
         raise
+    return {arm: str(path) for arm, path in destinations.items()}
 
 
 def cli(argv):
@@ -117,10 +118,8 @@ def cli(argv):
             raise ValueError("Task manifest exceeds the evidence limit.")
         report = {"sha256": digest(raw), "entries": len(manifest["entries"]), "model_calls": 0}
         if args.command == "task-stage":
-            stage_task(args.task, retained, args.sha256, args.out)
+            report["task_dirs"] = stage_task(args.task, retained, args.sha256, args.out)
             report["verified"] = True
-            report["task_dirs"] = {arm: str(args.out / arm / args.task.name)
-                                   for arm in ("baseline", "candidate")}
         elif args.command == "task-freeze":
             with args.out.open("xb") as output:
                 output.write(raw)
