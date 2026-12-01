@@ -85,6 +85,31 @@ class HarborStudyTest(unittest.TestCase):
             self.assertTrue(cli("project", recipient, "verify", paper)["verified"])
             paper.write_text(paper.read_text() + "Edited")
             cli("project", recipient, "verify", paper, code=1)
+            rubric = write("rubric", {"schema": "exoverse.structured-rubric.v1",
+                                      "criteria": {"review": {"weight": 1, "required": True}},
+                                      "references": {"one": {"review": True}, "two": {"review": True}}})
+            frozen = root / "frozen"
+            rubric_sha = cli("rubric", "freeze", rubric, "--out", frozen)["sha256"]
+            outputs = write("outputs", {"baseline": {"one": {"review": False}},
+                                        "candidate": {"one": {"review": True}, "two": {"review": True}}})
+            linked = root / "linked"
+            scored = cli("harbor-rubric", "score", evidence, frozen, outputs, "--harbor-sha256", imported["sha256"],
+                         "--rubric-sha256", rubric_sha, "--out", linked)
+            self.assertEqual(scored["analysis"]["matched_cases"], 1)
+            self.assertEqual(scored["analysis"]["unmatched_cases"], 1)
+            verified = cli("harbor-rubric", "verify", linked, "--sha256", scored["sha256"])
+            self.assertTrue(verified["verified"])
+            for project in (sender, recipient):
+                cli("project", project, "import", linked, "--sha256", scored["sha256"])
+            linked_paper = root / "linked.md"
+            cli("project", sender, "draft", linked_paper)
+            self.assertIn("Harbor comparison with structured rubric", linked_paper.read_text())
+            self.assertTrue(cli("project", recipient, "verify", linked_paper)["verified"])
+            drift = json.loads(linked.read_bytes())
+            drift["outputs"]["baseline"]["one"]["review"] = True
+            edited = write("edited-link", drift)
+            cli("harbor-rubric", "verify", edited,
+                "--sha256", hashlib.sha256(edited.read_bytes()).hexdigest(), code=1)
             canonical_evidence = evidence.read_bytes()
             corrupted = json.loads(canonical_evidence)
             corrupted["results"][0]["passed"] = True
