@@ -43,6 +43,32 @@ A successful check replays the recorded simulation and verifies the exact draft.
 - If verification fails, check that you copied both files and the original fingerprint. Even a Markdown edit will change what the verifier sees. Keep any edited draft as a separate file.
 - If the agent can't export the two files, use the release ZIP commands below and record what happened in your feedback.
 
+## Upgrade an existing install
+
+Verify and extract the new release. Run these commands from the new folder
+containing `PACKAGE-MANIFEST.json`.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add "$PWD"
+claude plugin update exoverse@exoverse-research
+```
+
+**Codex**
+
+If the existing local marketplace points to the previous extraction, remove
+that registration before adding the new folder.
+
+```sh
+codex plugin marketplace remove exoverse-research
+codex plugin marketplace add "$PWD"
+codex plugin add exoverse@exoverse-research
+```
+
+Open a fresh agent session in your project. Keep your study files and the
+original fingerprint so you can verify your existing evidence after upgrading.
+
 ## Run the same steps without an agent
 
 Use the ZIP you already extracted during setup. If you are starting here, download the [0.6.7 release ZIP](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.7) and its checksum, verify the archive, and extract it. Open a terminal in the extracted folder. Run:

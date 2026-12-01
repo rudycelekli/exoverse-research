@@ -28,3 +28,8 @@ connected status confirms the connection check.
 Fresh-profile macOS checks listed Exoverse as connected in Claude Code
 and enabled in Codex. The Claude Code listing resolved the command to the
 extracted marketplace. Verify that the revised guide appears in the ZIP.
+
+The guide also records the tested upgrade between two local marketplace
+paths. Claude Code replaced the source and updated the plugin. Codex
+required removal of the old registration before adding the new source.
+Both upgraded caches verified a study created under 0.6.7.
