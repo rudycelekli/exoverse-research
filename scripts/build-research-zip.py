@@ -71,6 +71,26 @@ with tarfile.open(fileobj=io.BytesIO(tar_data), mode="r:") as source, zipfile.Zi
             raw = entry.read()
         files[name] = {"source": repo_path, "sha256": sha(raw), "bytes": len(raw)}
         add(name, raw, 0o755 if member.mode & 0o111 else 0o644)
+    version = manifest["plugin_version"]
+    if not isinstance(version, str) or not version:
+        raise ValueError("The package manifest must declare a plugin version.")
+
+    def descriptor(name):
+        return json.loads(target.read(name))
+
+    versions = {
+        "Claude Code plugin": descriptor("plugins/exoverse/.claude-plugin/plugin.json")["version"],
+        "Codex plugin": descriptor("plugins/exoverse/.codex-plugin/plugin.json")["version"],
+    }
+    marketplace = descriptor(".claude-plugin/marketplace.json")
+    entries = [plugin for plugin in marketplace["plugins"] if plugin["name"] == "exoverse"]
+    if len(entries) != 1:
+        raise ValueError("The Claude Code marketplace must declare exactly one Exoverse plugin.")
+    versions["Claude Code marketplace"] = entries[0]["version"]
+    for component, declared in versions.items():
+        if declared != version:
+            raise ValueError(f"{component} version {declared!r} disagrees with package version {version!r}.")
+
     add("PACKAGE-MANIFEST.json", (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode(), 0o644)
 archive_bytes = buffer.getvalue()
 with args.archive.open("xb") as output:

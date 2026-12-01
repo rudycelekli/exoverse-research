@@ -28,10 +28,46 @@ A successful check replays the recorded simulation and verifies the exact draft.
 
 ## If the agent gets stuck
 
-- If your agent can't find the Exoverse tools, check that both install commands succeeded and start a fresh agent session in the project.
+- If your agent can't find the Exoverse tools, close the agent session and
+  run `claude mcp list` or `codex mcp list` from the project directory.
+  Look for `exoverse-starter`. Claude Code should report it as connected.
+  Codex should list it as enabled. If it is missing, rerun both install
+  commands from the extracted release folder, then start a fresh session
+  in your project.
+- Keep the extracted release folder at its original location. Claude Code
+  can use that local marketplace folder to launch the server. If you
+  moved it, add the marketplace again from the new location.
+- If you intentionally set `CODEX_HOME` to use a separate Codex profile,
+  create that directory before running the install commands.
 - If the tool won't start, run `python3 --version` in the same terminal and check that it's at least 3.9.
 - If verification fails, check that you copied both files and the original fingerprint. Even a Markdown edit will change what the verifier sees. Keep any edited draft as a separate file.
 - If the agent can't export the two files, use the release ZIP commands below and record what happened in your feedback.
+
+## Upgrade an existing install
+
+Verify and extract the new release. Run these commands from the new folder
+containing `PACKAGE-MANIFEST.json`.
+
+**Claude Code**
+
+```sh
+claude plugin marketplace add "$PWD"
+claude plugin update exoverse@exoverse-research
+```
+
+**Codex**
+
+If the existing local marketplace points to the previous extraction, remove
+that registration before adding the new folder.
+
+```sh
+codex plugin marketplace remove exoverse-research
+codex plugin marketplace add "$PWD"
+codex plugin add exoverse@exoverse-research
+```
+
+Open a fresh agent session in your project. Keep your study files and the
+original fingerprint so you can verify your existing evidence after upgrading.
 
 ## Run the same steps without an agent
 

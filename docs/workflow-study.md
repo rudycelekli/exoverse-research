@@ -100,3 +100,25 @@ It uses no network, a read-only root, a non-root user, dropped capabilities,
 and bounded CPU, memory and process counts. This path runs scripted policies
 and verifies any supported workflow evidence. Live provider calls require
 their own separately provisioned and audited execution path.
+
+## Checkpoint and restore a finite workflow
+
+Save a checkpoint before a policy's next decision. The receipt retains the
+workflow, policy and action prefix. Keep the printed fingerprint separately.
+
+```sh
+plugin=plugins/exoverse/bin/exoverse-plugin
+"$plugin" workflow checkpoint examples/review-workflow.json \
+  --policy review-first --steps 1 --out checkpoint.json
+"$plugin" workflow restore checkpoint.json --sha256 "$checkpoint_sha"
+```
+
+A recipient can run restore offline in a fresh process. Restore checks the
+fingerprint, replays the prefix, and prints the next state, action and reward.
+Use `--action` to substitute one allowed action at the checkpoint. The
+original checkpoint stays intact. For the demo, save at step 0 and restore
+with `--action override` to see a different next state.
+
+The finite workflow runner supports checkpoints. Harbor receipts support
+offline evidence verification. This command does not restore a Harbor
+container or a live agent session.

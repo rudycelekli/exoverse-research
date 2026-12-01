@@ -73,7 +73,13 @@ def compare(baseline, candidate, trials, parent_sha):
         if (not trial["finished_at"] or trial["exception_info"] is not None
                 or any(step.get("exception_info") for step in trial.get("step_results") or [])):
             raise ValueError(f"{arm} trial did not finish successfully.")
-        rewards = trial["verifier_result"]["rewards"]
+        verifier = trial.get("verifier_result")
+        rewards = verifier.get("rewards") if isinstance(verifier, dict) else None
+        if not isinstance(rewards, dict):
+            raise ValueError(f"{arm} trial has no verifier rewards and cannot be scored.")
+        missing = sorted(thresholds.keys() - rewards.keys())
+        if missing:
+            raise ValueError(f"{arm} trial is missing required verifier rewards: {', '.join(missing)}.")
         scores = {key: {"reward": _number(rewards[key]), "minimum": _number(minimum),
                         "passed": rewards[key] >= minimum} for key, minimum in thresholds.items()}
         results.append({"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,

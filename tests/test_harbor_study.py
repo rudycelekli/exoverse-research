@@ -97,3 +97,18 @@ class HarborStudyTest(unittest.TestCase):
             write("right", failed)
             cli("harbor", "import", base, candidate, left, right,
                 "--parent-sha256", parent, "--candidate-sha256", child, "--out", root / "failed", code=1)
+
+            for verifier, message in (
+                (None, "has no verifier rewards"),
+                ({"rewards": {}}, "missing required verifier rewards: reviewed"),
+            ):
+                with self.subTest(verifier=verifier):
+                    unscorable = trial("oracle", 1)
+                    unscorable["verifier_result"] = verifier
+                    write("right", unscorable)
+                    output = root / "unscorable"
+                    rejected = cli("harbor", "import", base, candidate, left, right,
+                                   "--parent-sha256", parent, "--candidate-sha256", child,
+                                   "--out", output, code=1)
+                    self.assertIn(message, rejected["error"])
+                    self.assertFalse(output.exists())
