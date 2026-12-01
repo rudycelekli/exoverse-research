@@ -71,7 +71,7 @@ def validate_comparison(baseline, candidate, parent_sha, task_manifest):
     return env, thresholds
 
 
-def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None):
+def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None, *, retain_unscored=False):
     env, thresholds = validate_comparison(baseline, candidate, parent_sha, task_manifest)
     if not isinstance(trials, list) or len(trials) != 2:
         raise ValueError("Exactly two Harbor trial records are required.")
@@ -110,25 +110,42 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_
             raise ValueError("Harbor agent settings besides the name differ between arms.")
         if canonical(comparable_config(trial, staged.get(arm))) != canonical(baseline_config):
             raise ValueError("Harbor trial settings besides the agent differ between arms.")
-        if not finished_without_error(trial):
-            raise ValueError(f"{arm} trial did not finish successfully.")
         verifier = trial.get("verifier_result")
         rewards = verifier.get("rewards") if isinstance(verifier, dict) else None
-        if not isinstance(rewards, dict):
-            raise ValueError(f"{arm} trial has no verifier rewards and cannot be scored.")
-        missing = sorted(thresholds.keys() - rewards.keys())
-        if missing:
-            raise ValueError(f"{arm} trial is missing required verifier rewards: {', '.join(missing)}.")
+        missing = sorted(thresholds.keys() - rewards.keys()) if isinstance(rewards, dict) else []
+        reason = None
+        if not finished_without_error(trial):
+            reason = "trial_incomplete_or_failed"
+            message = "did not finish successfully."
+        elif not isinstance(rewards, dict):
+            reason = "no_verifier_rewards"
+            message = "has no verifier rewards and cannot be scored."
+        elif missing:
+            reason = "missing_required_rewards"
+            message = f"is missing required verifier rewards: {', '.join(missing)}."
+        if reason:
+            if not retain_unscored:
+                raise ValueError(f"{arm} trial {message}")
+            results.append({"arm": arm, "agent": agent, "trial_id": trial["id"],
+                            "status": "unscored", "reason": reason,
+                            "missing_rewards": missing if reason == "missing_required_rewards" else [],
+                            "rubric": None, "passed": None})
+            continue
         scores = {key: {"reward": _number(rewards[key]), "minimum": _number(minimum),
                         "passed": rewards[key] >= minimum} for key, minimum in thresholds.items()}
-        results.append({"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,
-                        "passed": all(score["passed"] for score in scores.values())})
+        row = {"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,
+               "passed": all(score["passed"] for score in scores.values())}
+        if retain_unscored:
+            row["status"] = "scored"
+        results.append(row)
     report = {"schema": SCHEMA, "baseline": baseline, "candidate": candidate, "trials": trials,
               "results": results, "judge_status": "pending" if baseline["protocol"]["judge"] is not None else "unconfigured"}
     if task_manifest is not None:
         report["task_manifest"] = task_manifest
     if staged_task_paths is not None:
         report["staged_task_paths"] = staged_task_paths
+    if retain_unscored:
+        report["retain_unscored"] = True
     return report
 
 
@@ -140,7 +157,8 @@ def verify_evidence(raw, fingerprint):
     supplied = decode(raw)
     baseline = supplied["baseline"]
     report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)),
-                     supplied.get("task_manifest"), supplied.get("staged_task_paths"))
+                     supplied.get("task_manifest"), supplied.get("staged_task_paths"),
+                     retain_unscored=supplied.get("retain_unscored") is True)
     if canonical(report) != raw:
         raise ValueError("Harbor results did not reproduce.")
     return report
@@ -163,6 +181,7 @@ def cli(argv):
     ingest.add_argument("--parent-sha256", required=True)
     ingest.add_argument("--candidate-sha256", required=True)
     ingest.add_argument("--out", type=Path, required=True)
+    ingest.add_argument("--retain-unscored", action="store_true")
     ingest.add_argument("--task-dir", type=Path)
     ingest.add_argument("--task-manifest", type=Path)
     verify = commands.add_parser("verify")
@@ -186,7 +205,7 @@ def cli(argv):
                 fingerprint = baseline["protocol"]["environment"].get("input_manifest_sha256")
                 task_manifest = verify_manifest(read(args.task_manifest, EVIDENCE_LIMIT), fingerprint, args.task_dir)
             report = compare(baseline, child, [load(args.baseline_trial), load(args.candidate_trial)],
-                             args.parent_sha256, task_manifest)
+                             args.parent_sha256, task_manifest, retain_unscored=args.retain_unscored)
             raw = canonical(report)
             if len(raw) > EVIDENCE_LIMIT:
                 raise ValueError("Harbor study evidence exceeds 256 KiB.")
@@ -201,7 +220,7 @@ def cli(argv):
                     draft.write(f"# Harbor study draft\n\n{question}\n\n"
                                 f"Evidence SHA-256: `{digest(raw)}`\n\n## Results\n\n"
                                 f"```json\n{json.dumps(report['results'], indent=2)}\n```\n\n"
-                                "## Limitations\n\nScores were recomputed from two imported Harbor trial records. "
+                                "## Limitations\n\nScored outcomes were recomputed from the imported Harbor trial records. "
                                 "This verifies the exported records and rubric arithmetic. "
                                 f"AI judge status: {report['judge_status']}.\n")
         print(json.dumps({"sha256": digest(raw), "verified": args.mode == "verify",

@@ -269,3 +269,10 @@ without starting Docker. Set `DOCKER_HOST` when your Docker daemon uses a
 non-default socket. Run outputs and logs may contain task data. The
 `run.json` status distinguishes an unscored launch from an imported result.
 Use `harbor verify` with the retained evidence fingerprint after a successful run.
+
+Use `harbor import --retain-unscored` with two retained Harbor records
+when an arm failed or lacks the required verifier rewards. The evidence
+carries a reason and null rubric and pass values for unscored arms.
+A completed trial with a measured zero still has a score. Replay checks both
+outcomes against the retained records, including when they appear in a project
+paper.

@@ -13,6 +13,7 @@
   "docs/adr/0019-workbench-study-routing.md",
   "docs/adr/0039-harbor-task-manifests.md",
   "docs/adr/0040-local-harbor-control-runner.md",
+  "docs/adr/0044-harbor-unscored-imports.md",
   "docs/research-capabilities.md",
   "docs/research-projects.md",
   "examples/harbor/retrieval/environment/Dockerfile",
