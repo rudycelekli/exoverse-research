@@ -76,3 +76,17 @@ and supplied outputs. The receipt still contains those values.
 A recipient creates a fresh project with the same question, imports the
 same receipts with their retained fingerprints, and runs
 `"$plugin" project recipient.sqlite verify paper.md`.
+
+## Compare only scored pairs
+
+```sh
+"$plugin" rubric analyze receipt.json --sha256 "$receipt_sha"
+```
+
+Analysis first verifies the receipt. It reports how many cases were scored
+in each arm and how many cases had scores in both. Changes in weighted
+points and criterion transitions are calculated only for those matched cases.
+The exact mean difference divides total point change by the total possible
+points across matched cases. If no cases were matched, the mean is null.
+Counts describe the supplied cases. A study design and suitable sample are
+needed before interpreting them as a population effect.

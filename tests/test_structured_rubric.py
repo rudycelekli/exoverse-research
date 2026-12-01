@@ -95,3 +95,25 @@ class StructuredRubricTest(unittest.TestCase):
             self.assertTrue(cli(recipient, "verify", paper, tool="project")["verified"])
             paper.write_bytes(paper.read_bytes() + b"changed")
             self.assertIn("did not reproduce", cli(recipient, "verify", paper, tool="project", status=1)["error"])
+
+            analysis = cli("analyze", receipt, "--sha256", result["sha256"])
+            self.assertEqual(analysis["unmatched_cases"], 2)
+            self.assertEqual(analysis["arm_status_counts"]["baseline"], {"scored": 0, "missing": 1, "error": 1})
+            self.assertIsNone(analysis["candidate_minus_baseline"]["mean_normalized_delta"])
+            matched = json.loads(attempts.read_bytes())
+            matched["one"]["baseline"] = {"status": "completed", "output": {"review": False, "source": "r7"}}
+            matched["two"]["baseline"] = {"status": "completed", "output": {}}
+            matched_receipt = root / "matched-receipt.json"
+            matched_seal = cli("score", frozen, write("matched.json", matched), "--rubric-sha256", seal,
+                               "--out", matched_receipt)["sha256"]
+            report = cli("analyze", matched_receipt, "--sha256", matched_seal)
+            self.assertEqual(report["matched_cases"], 2)
+            self.assertEqual(report["candidate_minus_baseline"], {
+                "improved": 1, "regressed": 0, "tied": 1,
+                "mean_normalized_delta": {"numerator": 1, "denominator": 4},
+                "case_weight_deltas": {"one": 2, "two": 0},
+            })
+            self.assertEqual(report["criterion_transitions"]["source"], {"missing_to_fail": 1, "pass_to_missing": 1})
+            self.assertIn("did not reproduce",
+                          cli("analyze", forged, "--sha256", hashlib.sha256(forged.read_bytes()).hexdigest(),
+                              status=1)["error"])
