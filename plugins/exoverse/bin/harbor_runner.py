@@ -45,8 +45,15 @@ def binding(task, baseline, raw):
     actual = Task(task)
     if actual.name != env["task_name"] or actual.checksum != env["task_checksum"]:
         raise ValueError("Harbor task identity differs from the frozen protocol.")
-    if actual.config.environment.allow_internet is not False:
-        raise ValueError("Set allow_internet = false in the Harbor task environment.")
+    config = actual.config
+    if config.environment.network_mode != "no-network":
+        raise ValueError("The Harbor task environment must resolve to no-network.")
+    for verifier in (config.verifier, *(step.verifier for step in config.steps or [])):
+        if verifier is None:
+            continue
+        modes = (verifier.network_mode, getattr(verifier.environment, "network_mode", None))
+        if any(mode not in (None, "no-network") for mode in modes):
+            raise ValueError("Harbor verifier environments must inherit or use no-network.")
     return manifest
 
 

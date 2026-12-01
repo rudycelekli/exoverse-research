@@ -252,7 +252,7 @@ or isolate the runtime. Use the printed paths in the two trial launches.
 
 ### Run a local Harbor control comparison
 
-Use a trusted task directory with `allow_internet = false`, Docker, and
+Use a trusted task directory with Harbor's `no-network` policy, Docker, and
 a Python environment with Harbor installed. Set the frozen task name and
 checksum to the values from Harbor's `Task` loader. This comparison uses
 `nop` and `oracle`, a zero model budget, and no model judge. An oracle run
