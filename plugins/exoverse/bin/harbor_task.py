@@ -3,12 +3,13 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import stat
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from research_spec import decode, freeze as freeze_protocol, load, protocol
-from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, read
+from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, mapping, read
 
 SCHEMA = "exoverse.harbor-task-manifest.v1"
 
@@ -60,12 +61,39 @@ def bind_protocol(draft, fingerprint):
     }})
 
 
+def validate_entries(manifest):
+    mapping(manifest, {"schema", "entries"}, "Task manifest")
+    entries = manifest["entries"]
+    if not isinstance(entries, dict):
+        raise ValueError("Task manifest entries must be an object.")
+    for required in ("task.toml", "instruction.md"):
+        if not isinstance(entries.get(required), dict) or entries[required].get("type") != "file":
+            raise ValueError(f"Task manifest is missing the required file {required}.")
+    for name, entry in entries.items():
+        path = PurePosixPath(name)
+        if (not path.parts or path.is_absolute() or path.as_posix() != name or ".." in path.parts
+                or "\\" in name or any(ord(char) < 32 for char in name)):
+            raise ValueError("Task manifest contains a nonportable path.")
+        if path.parent.parts and entries.get(path.parent.as_posix()) != {"type": "directory"}:
+            raise ValueError("Task manifest is missing a parent directory.")
+        if entry == {"type": "directory"}:
+            continue
+        mapping(entry, {"type", "sha256", "size_bytes", "execute_bits"}, "Task file")
+        fingerprint, size, mode = (entry[field] for field in ("sha256", "size_bytes", "execute_bits"))
+        if (entry["type"] != "file" or not isinstance(fingerprint, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)
+                or type(size) is not int or size < 0
+                or type(mode) is not int or mode < 0 or mode & ~0o111):
+            raise ValueError("Task manifest contains invalid file metadata.")
+
+
 def verify_manifest(raw, fingerprint, task=None):
     if digest(raw) != fingerprint:
         raise ValueError("Manifest does not match its retained fingerprint.")
     manifest = decode(raw)
     if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or canonical(manifest) != raw:
         raise ValueError("Expected a canonical Harbor task manifest.")
+    validate_entries(manifest)
     if task is not None and canonical(inventory(task)) != raw:
         raise ValueError("Task files or executable permissions differ from the frozen manifest.")
     return manifest
