@@ -57,3 +57,22 @@ data. The recipient sets `receipt_sha` to the original fingerprint and runs:
 
 Replay recomputes the weighted results. The retained fingerprint establishes
 which inputs to compare and does not establish their origin or timestamp.
+
+## Combine the result with a research project
+
+Import the receipt using the fingerprint produced by the score command.
+
+```sh
+"$plugin" project research.sqlite init --question "Does the fallback improve evidence handling?"
+"$plugin" project research.sqlite import receipt.json --sha256 "$receipt_sha"
+"$plugin" project research.sqlite draft paper.md
+```
+
+An existing project can import this evidence alongside Harbor and
+paired-answer results. The paper shows case and criterion outcomes and
+the frozen rubric fingerprint. It omits the original reference values
+and supplied outputs. The receipt still contains those values.
+
+A recipient creates a fresh project with the same question, imports the
+same receipts with their retained fingerprints, and runs
+`"$plugin" project recipient.sqlite verify paper.md`.

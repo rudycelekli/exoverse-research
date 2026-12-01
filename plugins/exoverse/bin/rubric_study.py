@@ -68,6 +68,17 @@ def compare(rubric, rubric_sha256, attempts):
             "attempts": attempts, "results": rows, "model_calls": 0}
 
 
+def verify_evidence(raw, fingerprint):
+    if digest(raw) != fingerprint:
+        raise ValueError("Receipt does not match its retained fingerprint.")
+    receipt = decode(raw)
+    mapping(receipt, {"schema", "rubric", "rubric_sha256", "attempts", "results", "model_calls"}, "Receipt")
+    replay = compare(receipt["rubric"], receipt["rubric_sha256"], receipt["attempts"])
+    if canonical(replay) != raw:
+        raise ValueError("Rubric scores did not reproduce.")
+    return replay
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin rubric")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -86,12 +97,7 @@ def cli(argv):
     try:
         if args.command == "verify":
             raw = read(args.receipt, EVIDENCE_LIMIT)
-            if digest(raw) != args.sha256:
-                raise ValueError("Receipt does not match its retained fingerprint.")
-            receipt = decode(raw)
-            replay = compare(receipt["rubric"], receipt["rubric_sha256"], receipt["attempts"])
-            if canonical(replay) != raw:
-                raise ValueError("Rubric scores did not reproduce.")
+            verify_evidence(raw, args.sha256)
         else:
             rubric = decode(read(args.rubric, EVIDENCE_LIMIT))
             if args.command == "freeze":

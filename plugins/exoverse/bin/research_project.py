@@ -9,6 +9,7 @@ import sqlite3
 
 import answer_study
 import harbor_study
+import rubric_study
 from paired_study import replay_receipt
 from workflow_study import EVIDENCE_LIMIT, LIVE_SCHEMA, SCHEMA, canonical, digest, read, run
 from workflow_study import verify_evidence as verify_workflow
@@ -23,6 +24,11 @@ def verified_study(raw, fingerprint):
         return ("Harbor trial comparison",
                 f"Scores recomputed from the retained trial records. AI judge status: {report['judge_status']}.",
                 report["results"])
+    if schema == rubric_study.RECEIPT:
+        report = rubric_study.verify_evidence(raw, fingerprint)
+        return ("Weighted structured-output rubric",
+                "Criterion outcomes recomputed against the frozen references.",
+                {"rubric_sha256": report["rubric_sha256"], "cases": report["results"]})
     if schema == answer_study.SCHEMA:
         report = replay_receipt(raw, fingerprint)["receipt"]
         return ("Paired exact-match answers",
