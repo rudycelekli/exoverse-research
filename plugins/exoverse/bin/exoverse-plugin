@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Entry point for the standalone Exoverse research release profile."""
 
+import json
 import sys
 
 from alignment_review import cli as review_cli
@@ -14,6 +15,26 @@ from starter_study import serve
 def main(argv):
     if argv == ["mcp", "starter"]:
         return serve()
+    if argv == ["environments"]:
+        print(json.dumps({
+            "schema": "exoverse.environment-inventory.v1",
+            "adapters": [
+                {"id": "finite-workflow", "run": "workflow run", "verify": "workflow verify",
+                 "checkpoint": "workflow checkpoint", "restore": "workflow restore",
+                 "run_requirements": ["python>=3.9"], "verify_requirements": ["python>=3.9"]},
+                {"id": "harbor", "run": None, "verify": "harbor verify",
+                 "checkpoint": None, "restore": None, "evidence_import": "harbor import",
+                 "run_requirements": None, "verify_requirements": ["python>=3.9"],
+                 "external_run_requirements": ["python>=3.9", "harbor", "docker"]},
+                {"id": "native-agent-workflow", "run": "workflow live", "verify": "workflow verify",
+                 "checkpoint": None, "restore": None,
+                 "run_requirements": ["python>=3.9", "Claude Code CLI", "Codex CLI", "configured model access"],
+                 "verify_requirements": ["python>=3.9"],
+                 "run_controls": {"explicit_model_calls_opt_in": True, "invocation_cap": True,
+                                  "spend_cap": False, "os_isolation": False}},
+            ],
+        }, indent=2))
+        return 0
     if argv[:1] == ["harbor"]:
         from harbor_study import cli as harbor_cli
 
@@ -40,7 +61,7 @@ def main(argv):
         return paired_cli(argv[1:])
     if argv[:1] == ["review"]:
         return review_cli(argv[1:])
-    print("Usage: exoverse-plugin harbor [import|verify] | spec [freeze|branch|verify] | project DATABASE [init|run|list|draft] | starter [run|verify] | paired [run|analyze|key|score|verify|reproduce] | experiment [run|verify] | collect | workflow [run|live|verify|checkpoint|restore] | review | mcp starter")
+    print("Usage: exoverse-plugin environments | harbor [import|verify] | spec [freeze|branch|verify] | project DATABASE [init|run|list|draft] | starter [run|verify] | paired [run|analyze|key|score|verify|reproduce] | experiment [run|verify] | collect | workflow [run|live|verify|checkpoint|restore] | review | mcp starter")
     return 0 if argv in ([], ["--help"]) else 2
 
 
