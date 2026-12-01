@@ -99,7 +99,9 @@ delta. No separate analysis file is required for offline project review.
 
 Prepare a JSON object with baseline and candidate keys, each mapping case
 IDs to JSON deliverable objects. Omit a case if its deliverable was not
-available. Use null for an arm explicitly marked unscored by Harbor import.
+available. Imports that support `--retain-unscored` can carry a null
+output for an explicitly unscored Harbor arm. The strict importer requires
+two scored records.
 
 ```sh
 "$plugin" harbor-rubric score harbor.json frozen.json outputs.json \
