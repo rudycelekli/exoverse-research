@@ -20,6 +20,7 @@
   "docs/adr/0043-paired-analysis-in-project-drafts.md",
   "docs/adr/0044-harbor-unscored-imports.md",
   "docs/adr/0046-link-harbor-rubric-evidence.md",
+  "docs/adr/0047-pin-structured-rubrics-in-harbor-protocols.md",
   "docs/judge-calibration.md",
   "docs/research-capabilities.md",
   "docs/research-projects.md",
