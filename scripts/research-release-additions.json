@@ -11,6 +11,8 @@
   "docs/adr/0016-frozen-retrieval-input-manifest.md",
   "docs/adr/0017-retrieval-question-review.md",
   "docs/adr/0019-workbench-study-routing.md",
+  "docs/adr/0042-offline-judge-calibration.md",
+  "docs/judge-calibration.md",
   "docs/research-capabilities.md",
   "docs/research-projects.md",
   "examples/harbor/retrieval/environment/Dockerfile",
@@ -29,6 +31,7 @@
   "examples/review-workflow.json",
   "examples/workflow-container.sh",
   "plugins/exoverse/bin/harbor_study.py",
+  "plugins/exoverse/bin/judge_calibration.py",
   "plugins/exoverse/bin/research_project.py",
   "plugins/exoverse/bin/research_spec.py",
   "plugins/exoverse/bin/workflow_agents.py"
