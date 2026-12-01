@@ -53,6 +53,14 @@ class StructuredRubricTest(unittest.TestCase):
             self.assertEqual(two["candidate"]["score"]["earned"], 0)
             self.assertFalse(two["candidate"]["required_passed"])
             self.assertTrue(cli("verify", receipt, "--sha256", result["sha256"])["verified"])
+            ambiguous = root / "ambiguous.json"
+            ambiguous.write_bytes(source.read_bytes().replace(b'"weight":3', b'"weight":3,"weight":9'))
+            rejected = cli("freeze", ambiguous, "--out", root / "ambiguous-frozen.json", status=1)
+            self.assertIn("Duplicate JSON key: weight", rejected["error"])
+            ambiguous.write_bytes(attempts.read_bytes().replace(b'"review":true', b'"review":true,"review":false'))
+            rejected = cli("score", frozen, ambiguous, "--rubric-sha256", seal,
+                           "--out", root / "ambiguous-receipt.json", status=1)
+            self.assertIn("Duplicate JSON key: review", rejected["error"])
             rubric["criteria"]["review"]["weight"] = 1
             output = root / "rejected.json"
             drift = cli("score", write("drift.json", rubric), attempts, "--rubric-sha256", seal,

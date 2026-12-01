@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
+from research_spec import decode
 from workflow_study import EVIDENCE_LIMIT, canonical, digest, mapping, name, read
 
 RUBRIC = "exoverse.structured-rubric.v1"
@@ -87,17 +88,17 @@ def cli(argv):
             raw = read(args.receipt, EVIDENCE_LIMIT)
             if digest(raw) != args.sha256:
                 raise ValueError("Receipt does not match its retained fingerprint.")
-            receipt = json.loads(raw)
+            receipt = decode(raw)
             replay = compare(receipt["rubric"], receipt["rubric_sha256"], receipt["attempts"])
             if canonical(replay) != raw:
                 raise ValueError("Rubric scores did not reproduce.")
         else:
-            rubric = json.loads(read(args.rubric))
+            rubric = decode(read(args.rubric, EVIDENCE_LIMIT))
             if args.command == "freeze":
                 validate(rubric)
                 raw = canonical(rubric)
             else:
-                replay = compare(rubric, args.rubric_sha256, json.loads(read(args.attempts)))
+                replay = compare(rubric, args.rubric_sha256, decode(read(args.attempts)))
                 raw = canonical(replay)
             if len(raw) > EVIDENCE_LIMIT:
                 raise ValueError("Output exceeds the evidence limit.")
