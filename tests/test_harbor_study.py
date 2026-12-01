@@ -57,6 +57,27 @@ class HarborStudyTest(unittest.TestCase):
             verified = cli("harbor", "verify", evidence, "--sha256", imported["sha256"], "--draft", draft)
             self.assertTrue(verified["verified"])
             self.assertIn(imported["sha256"], draft.read_text())
+            reference = write("reference.json", [{"case_id": "one", "expected": "review"}])
+            answers = write("answers.json", [{"case_id": "one", "baseline": "skip", "treatment": "review"}])
+            key = root / "key.json"
+            key_fingerprint = cli("paired", "key", reference, "--out", key)["sha256"]
+            paired = root / "paired"
+            cli("paired", "score", answers, "--key", key, "--key-sha256", key_fingerprint,
+                "--question", "Do answers match?", "--baseline-label", "A", "--treatment-label", "B", "--out", paired)
+            paired_evidence = paired / "study.json"
+            receipts = [(evidence, imported["sha256"]),
+                        (paired_evidence, hashlib.sha256(paired_evidence.read_bytes()).hexdigest())]
+            paper, sender, recipient = (root / name for name in ("mixed.md", "author.sqlite", "recipient.sqlite"))
+            for project, order in ((sender, receipts), (recipient, list(reversed(receipts)))):
+                cli("project", project, "init", "--question", "Can the reviewer reproduce both scores?")
+                for artifact, fingerprint in order:
+                    cli("project", project, "import", artifact, "--sha256", fingerprint)
+            cli("project", sender, "draft", paper)
+            self.assertIn("Harbor trial comparison", paper.read_text())
+            self.assertIn("Paired exact-match answers", paper.read_text())
+            self.assertTrue(cli("project", recipient, "verify", paper)["verified"])
+            paper.write_text(paper.read_text() + "Edited")
+            cli("project", recipient, "verify", paper, code=1)
             canonical_evidence = evidence.read_bytes()
             corrupted = json.loads(canonical_evidence)
             corrupted["results"][0]["passed"] = True
