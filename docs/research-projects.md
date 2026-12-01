@@ -200,3 +200,20 @@ full corpus and raw-answer replay, also keep the Harbor run directory and use
 the retrieval verifier above. The paired section rechecks the exact-match
 calculation using the locked answer hashes. The paper reports both rubrics
 individually.
+
+### Freeze a Harbor task directory
+
+For a task you can use locally, retain its original directory and freeze its
+paths, file bytes and executable bits before starting a study.
+
+```sh
+plugin=plugins/exoverse/bin/exoverse-plugin
+"$plugin" harbor task-freeze /path/to/task --out task-manifest.json
+"$plugin" harbor task-verify /path/to/task task-manifest.json --sha256 "$manifest_sha"
+```
+
+Set `manifest_sha` to the fingerprint printed by the freeze command.
+Keep the manifest outside the task directory. Verification requires the task
+files, the manifest, and the independently retained fingerprint. The manifest
+contains paths and hashes, including paths to any hidden references. Review
+it before sharing. This check does not launch Harbor or certify the task.

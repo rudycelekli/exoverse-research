@@ -102,6 +102,10 @@ def verify_evidence(raw, fingerprint):
 
 
 def cli(argv):
+    if argv[:1] in (["task-freeze"], ["task-verify"]):
+        from harbor_task import cli as task_cli
+
+        return task_cli(argv)
     parser = argparse.ArgumentParser(prog="exoverse-plugin harbor")
     commands = parser.add_subparsers(dest="mode", required=True)
     ingest = commands.add_parser("import")
