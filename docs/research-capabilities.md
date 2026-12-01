@@ -9,3 +9,12 @@
 | Novelty and scientific value | Attach each claim to source passages, nearby prior work and an evidence artifact. Preserve disagreements and expert judgments. | Check citation support independently, surface closest prior art and label novelty judgments provisional until reviewed. |
 
 Researcher value needs an observed test: an unaided user authors a new environment, verifies a meaningful result on a second machine, and explains the alternatives the evidence rules out. Pair that with time to first verified result, repeatability, evaluator accuracy and human effort. The public package should retain local authoring, runtime and verification. Private infrastructure can expand throughput, protected data access and governance while using the same evidence contract.
+
+Run `plugins/exoverse/bin/exoverse-plugin environments` for the JSON inventory
+that ships with the plugin. A null command means that action is unavailable
+in the standalone package. Harbor trials run in a separate Harbor and
+Docker environment. The plugin can import and verify their retained evidence.
+All listed verifiers use Python 3.9 or later. The native-agent entry exposes
+`workflow live` for installed Claude Code and Codex CLIs with configured model
+access. The command requires explicit model-call opt-in and caps invocations.
+It runs the CLIs on the host and supplies no spend cap.
