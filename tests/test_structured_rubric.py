@@ -19,8 +19,8 @@ class StructuredRubricTest(unittest.TestCase):
                 path.write_text(json.dumps(data, sort_keys=True, separators=(",", ":")))
                 return path
 
-            def cli(*args, status=0):
-                run = subprocess.run([sys.executable, str(PLUGIN), "rubric", *map(str, args)],
+            def cli(*args, status=0, tool="rubric"):
+                run = subprocess.run([sys.executable, str(PLUGIN), tool, *map(str, args)],
                                      text=True, capture_output=True)
                 self.assertEqual(run.returncode, status, run.stdout + run.stderr)
                 return json.loads(run.stdout)
@@ -71,3 +71,27 @@ class StructuredRubricTest(unittest.TestCase):
             forged = write("forged.json", evidence)
             rejection = cli("verify", forged, "--sha256", hashlib.sha256(forged.read_bytes()).hexdigest(), status=1)
             self.assertIn("did not reproduce", rejection["error"])
+
+            author, recipient = root / "author.sqlite", root / "recipient.sqlite"
+            workflow = PLUGIN.parents[3] / "examples/review-workflow.json"
+            question = "How does the structured rubric compare with the workflow?"
+            for database in (author, recipient):
+                cli(database, "init", "--question", question, tool="project")
+            workflow_sha = cli(author, "run", workflow, tool="project")["sha256"]
+            cli(author, "import", receipt, "--sha256", result["sha256"], tool="project")
+            paper = root / "paper.md"
+            cli(author, "draft", paper, tool="project")
+            self.assertIn("Weighted structured-output rubric", paper.read_text())
+            self.assertIn(seal, paper.read_text())
+            self.assertNotIn("r7", paper.read_text())
+            cli(recipient, "import", forged, "--sha256", hashlib.sha256(forged.read_bytes()).hexdigest(),
+                tool="project", status=1)
+            rubric_export, workflow_export = root / "rubric-export.json", root / "workflow-export.json"
+            cli(author, "export", result["sha256"], rubric_export, tool="project")
+            cli(author, "export", workflow_sha, workflow_export, tool="project")
+            self.assertEqual(rubric_export.read_bytes(), receipt.read_bytes())
+            cli(recipient, "import", rubric_export, "--sha256", result["sha256"], tool="project")
+            cli(recipient, "import", workflow_export, "--sha256", workflow_sha, tool="project")
+            self.assertTrue(cli(recipient, "verify", paper, tool="project")["verified"])
+            paper.write_bytes(paper.read_bytes() + b"changed")
+            self.assertIn("did not reproduce", cli(recipient, "verify", paper, tool="project", status=1)["error"])
