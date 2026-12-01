@@ -7,7 +7,7 @@ from pathlib import Path
 
 from harbor_task import SCHEMA as TASK_MANIFEST_SCHEMA, verify_manifest
 from research_spec import branch, decode, load, load_frozen
-from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, mapping, name, read
+from workflow_study import EVIDENCE_LIMIT, canonical, digest, mapping, name, read
 
 SCHEMA = "exoverse.harbor-study.v1"
 TRIAL_BOOKKEEPING = {"job_id", "trial_name", "trials_dir"}
@@ -100,8 +100,8 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
 
 
 def verify_evidence(raw, fingerprint):
-    if len(raw) > LIMIT:
-        raise ValueError("Harbor study evidence exceeds 64 KiB.")
+    if len(raw) > EVIDENCE_LIMIT:
+        raise ValueError("Harbor study evidence exceeds 256 KiB.")
     if digest(raw) != fingerprint:
         raise ValueError("Evidence fingerprint differs.")
     supplied = decode(raw)
@@ -113,6 +113,10 @@ def verify_evidence(raw, fingerprint):
 
 
 def cli(argv):
+    if argv[:1] == ["run-local"]:
+        from harbor_runner import cli as runner_cli
+
+        return runner_cli(argv[1:])
     if argv[:1] in (["task-freeze"], ["task-verify"], ["task-bind"], ["task-stage"]):
         from harbor_task import cli as task_cli
 
@@ -150,12 +154,12 @@ def cli(argv):
             report = compare(baseline, child, [load(args.baseline_trial), load(args.candidate_trial)],
                              args.parent_sha256, task_manifest)
             raw = canonical(report)
-            if len(raw) > LIMIT:
-                raise ValueError("Harbor study evidence exceeds 64 KiB.")
+            if len(raw) > EVIDENCE_LIMIT:
+                raise ValueError("Harbor study evidence exceeds 256 KiB.")
             with args.out.open("xb") as output:
                 output.write(raw)
         else:
-            raw = read(args.evidence)
+            raw = read(args.evidence, EVIDENCE_LIMIT)
             report = verify_evidence(raw, args.sha256)
             if args.draft:
                 question = report["baseline"]["protocol"]["question"]
