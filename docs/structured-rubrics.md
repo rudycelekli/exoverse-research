@@ -90,3 +90,7 @@ The exact mean difference divides total point change by the total possible
 points across matched cases. If no cases were matched, the mean is null.
 Counts describe the supplied cases. A study design and suitable sample are
 needed before interpreting them as a population effect.
+
+Project drafts also reproduce the paired analysis from the verified receipt.
+Unmatched cases remain visible in coverage and are excluded from the paired
+delta. No separate analysis file is required for offline project review.

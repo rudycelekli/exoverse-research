@@ -27,8 +27,9 @@ def verified_study(raw, fingerprint):
     if schema == rubric_study.RECEIPT:
         report = rubric_study.verify_evidence(raw, fingerprint)
         return ("Weighted structured-output rubric",
-                "Criterion outcomes recomputed against the frozen references.",
-                {"rubric_sha256": report["rubric_sha256"], "cases": report["results"]})
+                "Criterion outcomes recomputed against the frozen references. Paired effects include only cases with two scored arms.",
+                {"rubric_sha256": report["rubric_sha256"], "cases": report["results"],
+                 "paired_analysis": rubric_study.paired_analysis(report, fingerprint)})
     if schema == answer_study.SCHEMA:
         report = replay_receipt(raw, fingerprint)["receipt"]
         return ("Paired exact-match answers",

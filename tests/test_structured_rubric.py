@@ -83,6 +83,8 @@ class StructuredRubricTest(unittest.TestCase):
             cli(author, "draft", paper, tool="project")
             self.assertIn("Weighted structured-output rubric", paper.read_text())
             self.assertIn(seal, paper.read_text())
+            self.assertIn('"unmatched_cases": 2', paper.read_text())
+            self.assertIn('"mean_normalized_delta": null', paper.read_text())
             self.assertNotIn("r7", paper.read_text())
             cli(recipient, "import", forged, "--sha256", hashlib.sha256(forged.read_bytes()).hexdigest(),
                 tool="project", status=1)
@@ -114,6 +116,15 @@ class StructuredRubricTest(unittest.TestCase):
                 "case_weight_deltas": {"one": 2, "two": 0},
             })
             self.assertEqual(report["criterion_transitions"]["source"], {"missing_to_fail": 1, "pass_to_missing": 1})
+            cli(author, "import", matched_receipt, "--sha256", matched_seal, tool="project")
+            cli(recipient, "import", matched_receipt, "--sha256", matched_seal, tool="project")
+            updated_paper = root / "paper-with-matched.md"
+            cli(author, "draft", updated_paper, tool="project")
+            sections = updated_paper.read_text().split("### Study")
+            section = next(row for row in sections if row.startswith(f" `{matched_seal}`"))
+            summary = json.loads(section.split("```json\n", 1)[1].split("```", 1)[0])
+            self.assertEqual(summary["paired_analysis"], report)
+            self.assertTrue(cli(recipient, "verify", updated_paper, tool="project")["verified"])
             self.assertIn("did not reproduce",
                           cli("analyze", forged, "--sha256", hashlib.sha256(forged.read_bytes()).hexdigest(),
                               status=1)["error"])
