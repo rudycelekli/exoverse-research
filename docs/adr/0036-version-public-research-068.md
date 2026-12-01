@@ -9,7 +9,7 @@ The published 0.6.7 archive must remain reproducible and identifiable.
 ## Decision
 
 Move the archive manifest, both plugin descriptors and the Claude Code
-marketplace to 0.6.8 together. Use versioned download links in the guide.
+marketplace to 0.6.8 together. Point install instructions at the latest published release.
 Keep build and qualification evidence tied to the exact source commit.
 
 ## Alternatives
@@ -19,8 +19,8 @@ make two different archives appear to be the same release.
 
 ## Consequences
 
-Both clients install 0.6.8 in version-specific caches. The linked assets
-become available if the exact qualified archive is later published.
+Both clients install 0.6.8 in version-specific caches. The latest release
+link continues to resolve to the published archive during qualification.
 
 ## Validation
 
