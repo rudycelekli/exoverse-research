@@ -18,7 +18,7 @@ def file_binding(path, mode):
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             sha.update(block)
             size += len(block)
-    return {"sha256": sha.hexdigest(), "size_bytes": size, "executable": bool(mode & 0o111)}
+    return {"sha256": sha.hexdigest(), "size_bytes": size, "execute_bits": mode & 0o111}
 
 
 def inventory(root):

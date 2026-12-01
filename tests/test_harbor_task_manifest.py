@@ -16,6 +16,7 @@ class HarborTaskManifestTest(unittest.TestCase):
             root = Path(directory)
             original, copied = root / "original", root / "copied"
             shutil.copytree(ROOT / "examples/harbor/retrieval", original)
+            (original / "tests/test.sh").chmod(0o700)
             shutil.copytree(original, copied)
             manifest = root / "manifest.json"
 
@@ -38,6 +39,10 @@ class HarborTaskManifestTest(unittest.TestCase):
             task.chmod(task.stat().st_mode ^ 0o100)
             self.assertIn("executable permissions", cli(*verify, status=1)["error"])
             task.chmod(task.stat().st_mode ^ 0o100)
+            runner = copied / "tests/test.sh"
+            runner.chmod(0o610)
+            self.assertIn("executable permissions", cli(*verify, status=1)["error"])
+            runner.chmod(0o700)
             added = copied / "new.txt"
             added.write_text("new")
             self.assertIn("differ from the frozen manifest", cli(*verify, status=1)["error"])
