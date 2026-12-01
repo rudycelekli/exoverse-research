@@ -19,6 +19,11 @@ def _number(value):
     return value
 
 
+def finished_without_error(trial):
+    return bool(trial["finished_at"] and trial["exception_info"] is None
+                and not any(step.get("exception_info") for step in trial.get("step_results") or []))
+
+
 def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
     expected = branch(baseline, parent_sha, "agent", candidate["protocol"]["variables"]["agent"])
     if canonical(expected) != canonical(candidate):
@@ -78,8 +83,7 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
         expected = {key: value for key, value in baseline_config.items() if key not in shared_fields}
         if canonical(observed) != canonical(expected):
             raise ValueError("Harbor trial settings besides the agent differ between arms.")
-        if (not trial["finished_at"] or trial["exception_info"] is not None
-                or any(step.get("exception_info") for step in trial.get("step_results") or [])):
+        if not finished_without_error(trial):
             raise ValueError(f"{arm} trial did not finish successfully.")
         verifier = trial.get("verifier_result")
         rewards = verifier.get("rewards") if isinstance(verifier, dict) else None

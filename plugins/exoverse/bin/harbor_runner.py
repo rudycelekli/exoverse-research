@@ -8,7 +8,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from harbor_study import compare
+from harbor_study import compare, finished_without_error
 from harbor_task import SCHEMA, stage_task, verify_manifest
 from research_spec import branch, load, load_frozen
 from workflow_study import EVIDENCE_LIMIT, canonical, digest, read
@@ -90,7 +90,10 @@ def execute(args):
                 )
             binding(task, baseline, raw)
             trial, = (output / "jobs" / arm).glob("*/result.json")
-            trials.append(load(trial))
+            receipt = load(trial)
+            if not finished_without_error(receipt):
+                raise ValueError(f"{arm} Harbor trial did not finish successfully.")
+            trials.append(receipt)
             results["status"][arm] = "recorded"
         report = compare(baseline, candidate, trials, args.parent_sha256, manifest)
         evidence = canonical(report)
