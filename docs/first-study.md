@@ -71,7 +71,7 @@ original fingerprint so you can verify your existing evidence after upgrading.
 
 ## Run the same steps without an agent
 
-Use the ZIP you already extracted during setup. If you are starting here, download the [0.6.7 release ZIP](https://github.com/rudycelekli/exoverse-research/releases/tag/v0.6.7) and its checksum, verify the archive, and extract it. Open a terminal in the extracted folder. Run:
+Use the ZIP you already extracted during setup. If you are starting here, download the [latest published release ZIP](https://github.com/rudycelekli/exoverse-research/releases/latest) and its checksum, verify the archive, and extract it. Open a terminal in the extracted folder. Run:
 
 ```sh
 plugins/exoverse/bin/exoverse-plugin starter run --out starter.json

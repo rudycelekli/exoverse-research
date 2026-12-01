@@ -177,7 +177,7 @@
     }
   },
   "license": "Apache-2.0",
-  "plugin_version": "0.6.7",
+  "plugin_version": "0.6.8",
   "profile": "public_release_candidate",
   "schema": "exoverse.narrow-plugin-package.v1",
   "source_revision": "bb9c7eade9d7724c8464237c5174b721bb5d892c"
