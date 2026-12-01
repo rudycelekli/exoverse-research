@@ -56,7 +56,14 @@ class HarborStudyTest(unittest.TestCase):
             self.assertEqual(imported["judge_status"], "pending")
             verified = cli("harbor", "verify", evidence, "--sha256", imported["sha256"], "--draft", draft)
             self.assertTrue(verified["verified"])
-            self.assertIn(imported["sha256"], draft.read_text())
+            historical_draft = (
+                "# Harbor study draft\n\nDoes the agent change procedure compliance?\n\n"
+                f"Evidence SHA-256: `{imported['sha256']}`\n\n## Results\n\n"
+                f"```json\n{json.dumps(imported['results'], indent=2)}\n```\n\n"
+                "## Limitations\n\nScores were recomputed from two imported Harbor trial records. "
+                "This verifies the exported records and rubric arithmetic. AI judge status: pending.\n"
+            )
+            self.assertEqual(draft.read_bytes(), historical_draft.encode())
             reference = write("reference.json", [{"case_id": "one", "expected": "review"}])
             answers = write("answers.json", [{"case_id": "one", "baseline": "skip", "treatment": "review"}])
             key = root / "key.json"
@@ -110,7 +117,10 @@ class HarborStudyTest(unittest.TestCase):
             self.assertIsNone(unavailable["passed"])
             self.assertIsNone(unavailable["rubric"])
             partial_sha = partial_report["sha256"]
-            self.assertTrue(cli("harbor", "verify", partial, "--sha256", partial_sha)["verified"])
+            partial_draft = root / "partial-harbor.md"
+            self.assertTrue(cli("harbor", "verify", partial, "--sha256", partial_sha,
+                                "--draft", partial_draft)["verified"])
+            self.assertIn("Scored outcomes were recomputed", partial_draft.read_text())
             for project in (sender, recipient):
                 cli("project", project, "import", partial, "--sha256", partial_sha)
             partial_paper = root / "partial.md"

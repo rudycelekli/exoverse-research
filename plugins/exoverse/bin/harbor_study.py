@@ -216,11 +216,14 @@ def cli(argv):
             report = verify_evidence(raw, args.sha256)
             if args.draft:
                 question = report["baseline"]["protocol"]["question"]
+                summary = ("Scored outcomes were recomputed from the imported Harbor trial records. "
+                           if report.get("retain_unscored") else
+                           "Scores were recomputed from two imported Harbor trial records. ")
                 with args.draft.open("x", encoding="utf-8") as draft:
                     draft.write(f"# Harbor study draft\n\n{question}\n\n"
                                 f"Evidence SHA-256: `{digest(raw)}`\n\n## Results\n\n"
                                 f"```json\n{json.dumps(report['results'], indent=2)}\n```\n\n"
-                                "## Limitations\n\nScored outcomes were recomputed from the imported Harbor trial records. "
+                                f"## Limitations\n\n{summary}"
                                 "This verifies the exported records and rubric arithmetic. "
                                 f"AI judge status: {report['judge_status']}.\n")
         print(json.dumps({"sha256": digest(raw), "verified": args.mode == "verify",
