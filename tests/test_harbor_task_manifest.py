@@ -73,6 +73,22 @@ class HarborTaskManifestTest(unittest.TestCase):
             record = cli(*ingest, "--task-dir", copied, "--task-manifest", manifest)
             self.assertEqual(json.loads(bundle.read_bytes())["task_manifest"], json.loads(manifest.read_bytes()))
             self.assertTrue(cli("verify", bundle, "--sha256", record["sha256"])["verified"])
+            malformed = {"schema": "exoverse.harbor-task-manifest.v1"}
+            def encode(value):
+                return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+            forged = json.loads(bundle.read_bytes())
+            malformed_sha = hashlib.sha256(encode(malformed)).hexdigest()
+            for arm in ("baseline", "candidate"):
+                forged[arm]["protocol"]["environment"]["input_manifest_sha256"] = malformed_sha
+            forged["candidate"]["parent"] = hashlib.sha256(encode(forged["baseline"])).hexdigest()
+            forged["task_manifest"] = malformed
+            forged_path = root / "forged.json"
+            forged_path.write_bytes(encode(forged))
+            rejected = cli("verify", forged_path, "--sha256",
+                           hashlib.sha256(forged_path.read_bytes()).hexdigest(), status=1)
+            self.assertIn("Task manifest needs exactly", rejected["error"])
+
             staged = root / "staged"
             prepared = cli("task-stage", copied, manifest, "--sha256", frozen["sha256"], "--out", staged)
             self.assertTrue(prepared["verified"])
