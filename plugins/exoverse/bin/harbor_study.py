@@ -3,7 +3,7 @@
 import argparse
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from harbor_task import SCHEMA as TASK_MANIFEST_SCHEMA, verify_manifest
 from research_spec import branch, decode, load, load_frozen
@@ -24,7 +24,18 @@ def finished_without_error(trial):
                 and not any(step.get("exception_info") for step in trial.get("step_results") or []))
 
 
-def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
+def comparable_config(trial, staged_path):
+    shared_fields = TRIAL_BOOKKEEPING | {"agent"}
+    settings = {key: value for key, value in trial["config"].items() if key not in shared_fields}
+    if staged_path is not None:
+        task = settings["task"]
+        if task["path"] != staged_path:
+            raise ValueError("Harbor trial task path differs from its staged input.")
+        settings["task"] = {key: value for key, value in task.items() if key != "path"}
+    return settings
+
+
+def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None):
     expected = branch(baseline, parent_sha, "agent", candidate["protocol"]["variables"]["agent"])
     if canonical(expected) != canonical(candidate):
         raise ValueError("Expected a verified branch changing only the Harbor agent.")
@@ -56,7 +67,16 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
         raise ValueError("Exactly two Harbor trial records are required.")
     if not env["task_checksum"] or trials[0]["id"] == trials[1]["id"]:
         raise ValueError("Pin the Harbor task checksum and provide two distinct trials.")
-    baseline_config = trials[0]["config"]
+    if staged_task_paths is not None:
+        mapping(staged_task_paths, {"baseline", "candidate"}, "Staged task paths")
+        if task_manifest is None:
+            raise ValueError("Staged task paths require a bound task manifest.")
+        paths = [PurePosixPath(staged_task_paths[arm]) for arm in ("baseline", "candidate")]
+        if (any(not path.is_absolute() or ".." in path.parts for path in paths)
+                or paths[0] == paths[1] or paths[0].name != paths[1].name):
+            raise ValueError("Expected distinct absolute staged paths with the same task directory name.")
+    staged = staged_task_paths or {}
+    baseline_config = comparable_config(trials[0], staged.get("baseline"))
     results = []
     for arm, spec, trial in zip(("baseline", "candidate"), (baseline, candidate), trials):
         selection = spec["protocol"]["variables"]["agent"]
@@ -78,10 +98,7 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
             raise ValueError(f"{arm} trial differs from its frozen task or agent.")
         if trial["config"]["agent"] != {**trials[0]["config"]["agent"], **configured}:
             raise ValueError("Harbor agent settings besides the name differ between arms.")
-        shared_fields = TRIAL_BOOKKEEPING | {"agent"}
-        observed = {key: value for key, value in trial["config"].items() if key not in shared_fields}
-        expected = {key: value for key, value in baseline_config.items() if key not in shared_fields}
-        if canonical(observed) != canonical(expected):
+        if canonical(comparable_config(trial, staged.get(arm))) != canonical(baseline_config):
             raise ValueError("Harbor trial settings besides the agent differ between arms.")
         if not finished_without_error(trial):
             raise ValueError(f"{arm} trial did not finish successfully.")
@@ -100,6 +117,8 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
               "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
     if task_manifest is not None:
         report["task_manifest"] = task_manifest
+    if staged_task_paths is not None:
+        report["staged_task_paths"] = staged_task_paths
     return report
 
 
@@ -110,7 +129,8 @@ def verify_evidence(raw, fingerprint):
         raise ValueError("Evidence fingerprint differs.")
     supplied = decode(raw)
     baseline = supplied["baseline"]
-    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)), supplied.get("task_manifest"))
+    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)),
+                     supplied.get("task_manifest"), supplied.get("staged_task_paths"))
     if canonical(report) != raw:
         raise ValueError("Harbor results did not reproduce.")
     return report

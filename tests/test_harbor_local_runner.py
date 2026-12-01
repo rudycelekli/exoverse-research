@@ -64,7 +64,7 @@ class LocalHarborRunnerTest(unittest.TestCase):
                 trial.write_bytes(canonical({
                     "id": arm, "task_name": task.name, "task_checksum": "fixture",
                     "agent_info": {"name": agent}, "finished_at": "fixture",
-                    "config": {"agent": {"name": agent}},
+                    "config": {"agent": {"name": agent}, "task": {"path": str(staged), "source": "fixture"}},
                     "exception_info": {"exception_type": "SetupError"} if cwd.name == "failed" else None,
                     "verifier_result": {"rewards": {"reviewed": int(agent == "oracle")}},
                 }))
@@ -78,6 +78,17 @@ class LocalHarborRunnerTest(unittest.TestCase):
                 result = verify_evidence((args.out / "evidence.json").read_bytes(), receipt["evidence_sha256"])
                 self.assertEqual([arm["rubric"]["reviewed"]["reward"] for arm in result["results"]], [0, 1])
                 self.assertEqual(result["task_manifest"], json.loads(raw))
+                forged = json.loads((args.out / "evidence.json").read_bytes())
+                forged["trials"][1]["config"]["task"]["path"] = forged["staged_task_paths"]["baseline"]
+                changed = canonical(forged)
+                with self.assertRaisesRegex(ValueError, "task path differs"):
+                    verify_evidence(changed, digest(changed))
+                forged["trials"][1]["config"]["task"]["path"] = forged["staged_task_paths"]["candidate"]
+                forged["trials"][1]["config"]["task"]["source"] = "other"
+                changed = canonical(forged)
+                with self.assertRaisesRegex(ValueError, "settings besides the agent differ"):
+                    verify_evidence(changed, digest(changed))
+
                 args.out = root / "failed"
                 launches.clear()
                 with self.assertRaisesRegex(ValueError, "baseline Harbor trial did not finish"):

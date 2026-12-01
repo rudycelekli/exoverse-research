@@ -27,3 +27,7 @@ run receipt and logs with no comparison evidence.
 
 Check preparation through Harbor's native task loader. Test that changes to
 the frozen inputs prevent preparation. Docker execution is verified separately.
+
+The runner records both staged paths and matches each to the corresponding
+native trial configuration. Replay permits those two bound paths to
+differ and keeps the remaining task settings under the comparison.

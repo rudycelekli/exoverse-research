@@ -95,7 +95,7 @@ def execute(args):
                 raise ValueError(f"{arm} Harbor trial did not finish successfully.")
             trials.append(receipt)
             results["status"][arm] = "recorded"
-        report = compare(baseline, candidate, trials, args.parent_sha256, manifest)
+        report = compare(baseline, candidate, trials, args.parent_sha256, manifest, paths)
         evidence = canonical(report)
         if len(evidence) > EVIDENCE_LIMIT:
             raise ValueError("Comparison evidence exceeds the evidence limit.")
