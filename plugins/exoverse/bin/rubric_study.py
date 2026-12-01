@@ -1,6 +1,8 @@
 """Freeze and replay weighted comparisons of supplied structured outputs."""
 
 import argparse
+from collections import Counter
+from fractions import Fraction
 import json
 from pathlib import Path
 
@@ -79,6 +81,49 @@ def verify_evidence(raw, fingerprint):
     return replay
 
 
+def paired_analysis(receipt, fingerprint):
+    rows = receipt["results"]
+    matched = {
+        case: row for case, row in rows.items()
+        if all(row[arm]["status"] == "scored" for arm in ARMS)
+    }
+    deltas = {
+        case: row["candidate"]["score"]["earned"] - row["baseline"]["score"]["earned"]
+        for case, row in matched.items()
+    }
+    possible = sum(item["weight"] for item in receipt["rubric"]["criteria"].values())
+    mean = Fraction(sum(deltas.values()), possible * len(deltas)) if deltas else None
+    counts = Counter((delta > 0) - (delta < 0) for delta in deltas.values())
+    criteria = {}
+    for field in receipt["rubric"]["criteria"]:
+        transitions = Counter(
+            f"{row['baseline']['criteria'][field]}_to_{row['candidate']['criteria'][field]}"
+            for row in matched.values()
+        )
+        criteria[field] = dict(sorted(transitions.items()))
+    return {
+        "schema": "exoverse.structured-rubric-analysis.v1",
+        "receipt_sha256": fingerprint,
+        "cases": len(rows),
+        "matched_cases": len(matched),
+        "unmatched_cases": len(rows) - len(matched),
+        "arm_status_counts": {
+            arm: {status: sum(row[arm]["status"] == status for row in rows.values())
+                  for status in ("scored", "error", "missing")}
+            for arm in ARMS
+        },
+        "candidate_minus_baseline": {
+            "improved": counts[1], "regressed": counts[-1], "tied": counts[0],
+            "mean_normalized_delta": None if mean is None else {
+                "numerator": mean.numerator, "denominator": mean.denominator,
+            },
+            "case_weight_deltas": deltas,
+        },
+        "criterion_transitions": criteria,
+        "model_calls": 0,
+    }
+
+
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin rubric")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -91,13 +136,18 @@ def cli(argv):
     for command in (freeze, score):
         command.add_argument("--out", required=True, type=Path)
     verify = commands.add_parser("verify")
-    verify.add_argument("receipt", type=Path)
-    verify.add_argument("--sha256", required=True)
+    analyze = commands.add_parser("analyze")
+    for command in (verify, analyze):
+        command.add_argument("receipt", type=Path)
+        command.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
     try:
-        if args.command == "verify":
+        if args.command in {"verify", "analyze"}:
             raw = read(args.receipt, EVIDENCE_LIMIT)
-            verify_evidence(raw, args.sha256)
+            receipt = verify_evidence(raw, args.sha256)
+            if args.command == "analyze":
+                print(json.dumps(paired_analysis(receipt, args.sha256), sort_keys=True))
+                return 0
         else:
             rubric = decode(read(args.rubric, EVIDENCE_LIMIT))
             if args.command == "freeze":
