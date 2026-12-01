@@ -56,7 +56,14 @@ class HarborStudyTest(unittest.TestCase):
             self.assertEqual(imported["judge_status"], "pending")
             verified = cli("harbor", "verify", evidence, "--sha256", imported["sha256"], "--draft", draft)
             self.assertTrue(verified["verified"])
-            self.assertIn(imported["sha256"], draft.read_text())
+            historical_draft = (
+                "# Harbor study draft\n\nDoes the agent change procedure compliance?\n\n"
+                f"Evidence SHA-256: `{imported['sha256']}`\n\n## Results\n\n"
+                f"```json\n{json.dumps(imported['results'], indent=2)}\n```\n\n"
+                "## Limitations\n\nScores were recomputed from two imported Harbor trial records. "
+                "This verifies the exported records and rubric arithmetic. AI judge status: pending.\n"
+            )
+            self.assertEqual(draft.read_bytes(), historical_draft.encode())
             reference = write("reference.json", [{"case_id": "one", "expected": "review"}])
             answers = write("answers.json", [{"case_id": "one", "baseline": "skip", "treatment": "review"}])
             key = root / "key.json"
@@ -98,6 +105,34 @@ class HarborStudyTest(unittest.TestCase):
             cli("harbor", "import", base, candidate, left, right,
                 "--parent-sha256", parent, "--candidate-sha256", child, "--out", root / "failed", code=1)
 
+            partial = root / "partial"
+            partial_report = cli("harbor", "import", base, candidate, left, right,
+                                 "--parent-sha256", parent, "--candidate-sha256", child,
+                                 "--retain-unscored", "--out", partial)
+            scored, unavailable = partial_report["results"]
+            self.assertEqual(scored["status"], "scored")
+            self.assertIs(scored["passed"], False)
+            self.assertEqual(unavailable["status"], "unscored")
+            self.assertEqual(unavailable["reason"], "trial_incomplete_or_failed")
+            self.assertIsNone(unavailable["passed"])
+            self.assertIsNone(unavailable["rubric"])
+            partial_sha = partial_report["sha256"]
+            partial_draft = root / "partial-harbor.md"
+            self.assertTrue(cli("harbor", "verify", partial, "--sha256", partial_sha,
+                                "--draft", partial_draft)["verified"])
+            self.assertIn("Scored outcomes were recomputed", partial_draft.read_text())
+            for project in (sender, recipient):
+                cli("project", project, "import", partial, "--sha256", partial_sha)
+            partial_paper = root / "partial.md"
+            cli("project", sender, "draft", partial_paper)
+            self.assertIn('"status": "unscored"', partial_paper.read_text())
+            self.assertTrue(cli("project", recipient, "verify", partial_paper)["verified"])
+            changed = json.loads(partial.read_bytes())
+            changed["results"][1]["passed"] = False
+            changed_file = write("changed-partial", changed)
+            cli("harbor", "verify", changed_file, "--sha256",
+                hashlib.sha256(changed_file.read_bytes()).hexdigest(), code=1)
+
             for verifier, message in (
                 (None, "has no verifier rewards"),
                 ({"rewards": {}}, "missing required verifier rewards: reviewed"),
@@ -112,3 +147,12 @@ class HarborStudyTest(unittest.TestCase):
                                    "--out", output, code=1)
                     self.assertIn(message, rejected["error"])
                     self.assertFalse(output.exists())
+                    retained = cli("harbor", "import", base, candidate, left, right,
+                                   "--parent-sha256", parent, "--candidate-sha256", child,
+                                   "--retain-unscored", "--out", output)
+                    row = retained["results"][1]
+                    self.assertEqual(row["reason"], "no_verifier_rewards" if verifier is None
+                                     else "missing_required_rewards")
+                    self.assertEqual(row["missing_rewards"], [] if verifier is None else ["reviewed"])
+                    cli("harbor", "verify", output, "--sha256", retained["sha256"])
+                    output.unlink()
