@@ -249,3 +249,23 @@ To prepare independent inputs for the two Harbor runs, stage the frozen task:
 The command creates and verifies separate baseline and candidate directories.
 It preserves the task directory name in both arms. It does not start Harbor
 or isolate the runtime. Use the printed paths in the two trial launches.
+
+### Run a local Harbor control comparison
+
+Use a trusted task directory with Harbor's `no-network` policy, Docker, and
+a Python environment with Harbor installed. Set the frozen task name and
+checksum to the values from Harbor's `Task` loader. This comparison uses
+`nop` and `oracle`, a zero model budget, and no model judge. An oracle run
+requires a task solution.
+
+```sh
+python plugins/exoverse/bin/exoverse-plugin harbor run-local \
+  /path/to/task task-manifest.json baseline.json candidate.json \
+  --parent-sha256 "$baseline_sha" --candidate-sha256 "$candidate_sha" --out run
+```
+
+Use `--prepare-only` to validate the inputs and stage both task copies
+without starting Docker. Set `DOCKER_HOST` when your Docker daemon uses a
+non-default socket. Run outputs and logs may contain task data. The
+`run.json` status distinguishes an unscored launch from an imported result.
+Use `harbor verify` with the retained evidence fingerprint after a successful run.

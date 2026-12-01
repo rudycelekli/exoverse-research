@@ -2,24 +2,41 @@
 
 import argparse
 import json
+import math
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from harbor_task import SCHEMA as TASK_MANIFEST_SCHEMA, verify_manifest
 from research_spec import branch, decode, load, load_frozen
-from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, mapping, name, read
+from workflow_study import EVIDENCE_LIMIT, canonical, digest, mapping, name, read
 
 SCHEMA = "exoverse.harbor-study.v1"
 TRIAL_BOOKKEEPING = {"job_id", "trial_name", "trials_dir"}
 
 
 def _number(value):
-    if type(value) not in (float, int):
-        raise ValueError("Harbor rewards and rubric thresholds must be numbers.")
+    if type(value) not in (float, int) or (isinstance(value, float) and not math.isfinite(value)):
+        raise ValueError("Harbor rewards and rubric thresholds must be finite numbers.")
     return value
 
 
-def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
+def finished_without_error(trial):
+    return bool(trial["finished_at"] and trial["exception_info"] is None
+                and not any(step.get("exception_info") for step in trial.get("step_results") or []))
+
+
+def comparable_config(trial, staged_path):
+    shared_fields = TRIAL_BOOKKEEPING | {"agent"}
+    settings = {key: value for key, value in trial["config"].items() if key not in shared_fields}
+    if staged_path is not None:
+        task = settings["task"]
+        if task["path"] != staged_path:
+            raise ValueError("Harbor trial task path differs from its staged input.")
+        settings["task"] = {key: value for key, value in task.items() if key != "path"}
+    return settings
+
+
+def validate_comparison(baseline, candidate, parent_sha, task_manifest):
     expected = branch(baseline, parent_sha, "agent", candidate["protocol"]["variables"]["agent"])
     if canonical(expected) != canonical(candidate):
         raise ValueError("Expected a verified branch changing only the Harbor agent.")
@@ -47,11 +64,29 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
     thresholds = rubric["minimum_rewards"]
     if not isinstance(thresholds, dict) or not thresholds:
         raise ValueError("Provide at least one named minimum reward.")
+    for criterion, minimum in thresholds.items():
+        if not isinstance(criterion, str) or not criterion.strip():
+            raise ValueError("Provide nonempty names for all Harbor rewards.")
+        _number(minimum)
+    return env, thresholds
+
+
+def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None):
+    env, thresholds = validate_comparison(baseline, candidate, parent_sha, task_manifest)
     if not isinstance(trials, list) or len(trials) != 2:
         raise ValueError("Exactly two Harbor trial records are required.")
     if not env["task_checksum"] or trials[0]["id"] == trials[1]["id"]:
         raise ValueError("Pin the Harbor task checksum and provide two distinct trials.")
-    baseline_config = trials[0]["config"]
+    if staged_task_paths is not None:
+        mapping(staged_task_paths, {"baseline", "candidate"}, "Staged task paths")
+        if task_manifest is None:
+            raise ValueError("Staged task paths require a bound task manifest.")
+        paths = [PurePosixPath(staged_task_paths[arm]) for arm in ("baseline", "candidate")]
+        if (any(not path.is_absolute() or ".." in path.parts for path in paths)
+                or paths[0] == paths[1] or paths[0].name != paths[1].name):
+            raise ValueError("Expected distinct absolute staged paths with the same task directory name.")
+    staged = staged_task_paths or {}
+    baseline_config = comparable_config(trials[0], staged.get("baseline"))
     results = []
     for arm, spec, trial in zip(("baseline", "candidate"), (baseline, candidate), trials):
         selection = spec["protocol"]["variables"]["agent"]
@@ -73,13 +108,9 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
             raise ValueError(f"{arm} trial differs from its frozen task or agent.")
         if trial["config"]["agent"] != {**trials[0]["config"]["agent"], **configured}:
             raise ValueError("Harbor agent settings besides the name differ between arms.")
-        shared_fields = TRIAL_BOOKKEEPING | {"agent"}
-        observed = {key: value for key, value in trial["config"].items() if key not in shared_fields}
-        expected = {key: value for key, value in baseline_config.items() if key not in shared_fields}
-        if canonical(observed) != canonical(expected):
+        if canonical(comparable_config(trial, staged.get(arm))) != canonical(baseline_config):
             raise ValueError("Harbor trial settings besides the agent differ between arms.")
-        if (not trial["finished_at"] or trial["exception_info"] is not None
-                or any(step.get("exception_info") for step in trial.get("step_results") or [])):
+        if not finished_without_error(trial):
             raise ValueError(f"{arm} trial did not finish successfully.")
         verifier = trial.get("verifier_result")
         rewards = verifier.get("rewards") if isinstance(verifier, dict) else None
@@ -93,26 +124,33 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
         results.append({"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,
                         "passed": all(score["passed"] for score in scores.values())})
     report = {"schema": SCHEMA, "baseline": baseline, "candidate": candidate, "trials": trials,
-              "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
+              "results": results, "judge_status": "pending" if baseline["protocol"]["judge"] is not None else "unconfigured"}
     if task_manifest is not None:
         report["task_manifest"] = task_manifest
+    if staged_task_paths is not None:
+        report["staged_task_paths"] = staged_task_paths
     return report
 
 
 def verify_evidence(raw, fingerprint):
-    if len(raw) > LIMIT:
-        raise ValueError("Harbor study evidence exceeds 64 KiB.")
+    if len(raw) > EVIDENCE_LIMIT:
+        raise ValueError("Harbor study evidence exceeds 256 KiB.")
     if digest(raw) != fingerprint:
         raise ValueError("Evidence fingerprint differs.")
     supplied = decode(raw)
     baseline = supplied["baseline"]
-    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)), supplied.get("task_manifest"))
+    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)),
+                     supplied.get("task_manifest"), supplied.get("staged_task_paths"))
     if canonical(report) != raw:
         raise ValueError("Harbor results did not reproduce.")
     return report
 
 
 def cli(argv):
+    if argv[:1] == ["run-local"]:
+        from harbor_runner import cli as runner_cli
+
+        return runner_cli(argv[1:])
     if argv[:1] in (["task-freeze"], ["task-verify"], ["task-bind"], ["task-stage"]):
         from harbor_task import cli as task_cli
 
@@ -150,12 +188,12 @@ def cli(argv):
             report = compare(baseline, child, [load(args.baseline_trial), load(args.candidate_trial)],
                              args.parent_sha256, task_manifest)
             raw = canonical(report)
-            if len(raw) > LIMIT:
-                raise ValueError("Harbor study evidence exceeds 64 KiB.")
+            if len(raw) > EVIDENCE_LIMIT:
+                raise ValueError("Harbor study evidence exceeds 256 KiB.")
             with args.out.open("xb") as output:
                 output.write(raw)
         else:
-            raw = read(args.evidence)
+            raw = read(args.evidence, EVIDENCE_LIMIT)
             report = verify_evidence(raw, args.sha256)
             if args.draft:
                 question = report["baseline"]["protocol"]["question"]
