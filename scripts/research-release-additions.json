@@ -18,6 +18,7 @@
   "docs/adr/0041-paired-rubric-analysis.md",
   "docs/adr/0042-offline-judge-calibration.md",
   "docs/adr/0043-paired-analysis-in-project-drafts.md",
+  "docs/adr/0044-harbor-unscored-imports.md",
   "docs/judge-calibration.md",
   "docs/research-capabilities.md",
   "docs/research-projects.md",
