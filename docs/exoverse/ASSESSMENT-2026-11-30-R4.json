@@ -1,0 +1,19 @@
+{
+  "wave_revision": "016169bd1159a6e950e9bd07076b0fd4529f72cb",
+  "independent_source_review": "passed",
+  "python_tests_executed": 27,
+  "qualified_archive_revision": "588ceebbe8d36d8c4978a726a7db7b6ff8cf7893",
+  "archive_sha256": "66214fdba47a21ed87e2970607edbf7648164e1d2f78de3974e470a3dcc43ffe",
+  "plugin_version": "0.6.8",
+  "archive_entries": 69,
+  "hosted_qualification_run": 46577583388,
+  "hosted_replay_run": 46577583517,
+  "native_install_platform": "macOS",
+  "native_hosts": ["Claude Code", "Codex"],
+  "mcp_tools_exercised_per_host": 8,
+  "model_calls": 0,
+  "mixed_project_replay": "passed",
+  "unaided_researcher_acceptance": "pending",
+  "live_provider_comparison": "pending",
+  "publication": "pending"
+}
