@@ -115,3 +115,10 @@ case outputs together. Its fingerprint binds those bytes for replay.
 Retain the original artifact trail to establish that the supplied outputs
 came from the stated trial. Freeze the rubric before collecting outputs
 when using this flow for a prospective study.
+
+To pin the structured rubric in the study protocol, put its frozen
+fingerprint in `rubric.structured_rubric_sha256` alongside
+`rubric.minimum_rewards` before freezing the Harbor protocol.
+The linked scoring and verification commands require that exact rubric.
+Earlier protocols without a rubric fingerprint can still replay their
+separately supplied rubrics.

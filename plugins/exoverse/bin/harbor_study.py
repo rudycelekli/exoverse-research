@@ -35,7 +35,14 @@ def compare(baseline, candidate, trials, parent_sha):
         raise ValueError("The frozen environment must use Harbor.")
     if plan["seeds"] != [0]:
         raise ValueError("This importer supports one trial per arm with seed placeholder 0.")
-    rubric = mapping(plan["rubric"], {"minimum_rewards"}, "Harbor rubric")
+    rubric = plan["rubric"]
+    fields = {"minimum_rewards"}
+    if "structured_rubric_sha256" in rubric:
+        fields.add("structured_rubric_sha256")
+        pin = rubric["structured_rubric_sha256"]
+        if not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{64}", pin):
+            raise ValueError("Expected a SHA-256 fingerprint for the structured rubric.")
+    mapping(rubric, fields, "Harbor rubric")
     thresholds = rubric["minimum_rewards"]
     if not isinstance(thresholds, dict) or not thresholds:
         raise ValueError("Provide at least one named minimum reward.")

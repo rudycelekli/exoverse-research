@@ -13,6 +13,9 @@ SCHEMA = "exoverse.harbor-rubric-link.v1"
 
 def link(harbor_raw, harbor_sha, rubric, rubric_sha, outputs):
     harbor = harbor_study.verify_evidence(harbor_raw, harbor_sha)
+    pinned = harbor["baseline"]["protocol"]["rubric"].get("structured_rubric_sha256")
+    if pinned is not None and pinned != rubric_sha:
+        raise ValueError("Structured rubric differs from the frozen Harbor protocol.")
     _, cases = rubric_study.validate(rubric)
     mapping(outputs, set(rubric_study.ARMS), "Arm outputs")
     attempts = {case: {} for case in cases}
