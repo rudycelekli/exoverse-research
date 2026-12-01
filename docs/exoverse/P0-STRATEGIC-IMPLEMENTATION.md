@@ -38,3 +38,15 @@
 - Runtime lane: keep live comparisons gated on a verified provider route,
   shared durable reservation, gateway-only network access and approved
   scoring rubric. Confirm a request can never bypass its reservation.
+
+## Public 0.6.8 wave follow-up
+
+- Release engineering owns exact archive publication after owner authorization.
+  Verify a fresh public download against the retained build checksum and rerun
+  offline replay. This uses no model budget.
+- Onboarding owns the unaided first-study trial. Retain time to first verified
+  result and feedback, and have a second person verify the original evidence.
+  The trial depends on the owner's invitation and uses no model budget.
+- Runtime owns the bounded two-agent comparison. It depends on a redacted
+  readback of the effective approved gateway routes and the shared $200 cap.
+  Verify environment isolation, request accounting and offline evidence replay.
