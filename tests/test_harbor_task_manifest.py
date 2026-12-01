@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -54,6 +55,24 @@ class HarborTaskManifestTest(unittest.TestCase):
                            check=True, capture_output=True)
             child = json.loads(candidate.read_bytes())["protocol"]
             self.assertEqual(child, {**plan, "variables": {"agent": "oracle"}})
+            trial_paths = []
+            for agent in ("nop", "oracle"):
+                trial = root / f"{agent}.json"
+                trial.write_text(json.dumps({
+                    "id": agent, "task_name": "review", "task_checksum": "fixture",
+                    "agent_info": {"name": agent}, "finished_at": "fixture", "exception_info": None,
+                    "config": {"agent": {"name": agent}},
+                    "verifier_result": {"rewards": {"reviewed": int(agent == "oracle")}},
+                }))
+                trial_paths.append(trial)
+            bundle = root / "evidence.json"
+            ingest = ("import", baseline, candidate, *trial_paths, "--parent-sha256", bound["sha256"],
+                      "--candidate-sha256", hashlib.sha256(candidate.read_bytes()).hexdigest(),
+                      "--out", bundle)
+            self.assertIn("Provide the task manifest", cli(*ingest, status=1)["error"])
+            record = cli(*ingest, "--task-dir", copied, "--task-manifest", manifest)
+            self.assertEqual(json.loads(bundle.read_bytes())["task_manifest"], json.loads(manifest.read_bytes()))
+            self.assertTrue(cli("verify", bundle, "--sha256", record["sha256"])["verified"])
             task = copied / "task.toml"
             raw = task.read_bytes()
             task.write_bytes(raw + b"\n")

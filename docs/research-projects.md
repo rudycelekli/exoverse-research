@@ -231,3 +231,10 @@ The result prints the baseline fingerprint for `spec branch`. The frozen
 protocol includes the manifest fingerprint and the original rubric. Retain
 the manifest and both fingerprints. Validate the actual Harbor task name
 and checksum separately before running.
+
+When importing completed trials from a task-bound protocol, pass both
+`--task-dir /path/to/task` and `--task-manifest task-manifest.json`.
+The importer checks the directory again and includes the manifest in
+the exported receipt. Offline verification checks its fingerprint and
+recomputes scores from the recorded rewards. Import does not establish
+which bytes the Harbor runner actually used.

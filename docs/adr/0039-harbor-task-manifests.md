@@ -31,3 +31,8 @@ new files, executable-bit drift and symbolic links.
 The CLI also binds a verified manifest to a draft Harbor protocol before
 freezing it. The resulting spec retains the rubric, and the standard
 one-variable branch command preserves that binding across arms.
+
+For this manifest schema, Harbor import requires the directory and
+manifest, verifies both, and embeds the manifest in the study receipt.
+Replay checks its digest against the protocol. Existing Harbor receipts
+retain their historical representation.

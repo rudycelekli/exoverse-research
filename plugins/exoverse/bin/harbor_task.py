@@ -6,7 +6,7 @@ import json
 import stat
 from pathlib import Path
 
-from research_spec import freeze as freeze_protocol, load, protocol
+from research_spec import decode, freeze as freeze_protocol, load, protocol
 from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, read
 
 SCHEMA = "exoverse.harbor-task-manifest.v1"
@@ -54,7 +54,20 @@ def bind_protocol(draft, fingerprint):
     prior = environment.get("input_manifest_sha256", fingerprint)
     if prior != fingerprint:
         raise ValueError("The protocol already binds a different Harbor task manifest.")
-    return freeze_protocol({**plan, "environment": {**environment, "input_manifest_sha256": fingerprint}})
+    return freeze_protocol({**plan, "environment": {
+        **environment, "input_manifest_sha256": fingerprint, "input_manifest_schema": SCHEMA,
+    }})
+
+
+def verify_manifest(raw, fingerprint, task=None):
+    if digest(raw) != fingerprint:
+        raise ValueError("Manifest does not match its retained fingerprint.")
+    manifest = decode(raw)
+    if not isinstance(manifest, dict) or manifest.get("schema") != SCHEMA or canonical(manifest) != raw:
+        raise ValueError("Expected a canonical Harbor task manifest.")
+    if task is not None and canonical(inventory(task)) != raw:
+        raise ValueError("Task files or executable permissions differ from the frozen manifest.")
+    return manifest
 
 
 def cli(argv):

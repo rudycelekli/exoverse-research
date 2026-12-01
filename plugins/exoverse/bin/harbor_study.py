@@ -5,8 +5,9 @@ import json
 import re
 from pathlib import Path
 
+from harbor_task import SCHEMA as TASK_MANIFEST_SCHEMA, verify_manifest
 from research_spec import branch, decode, load, load_frozen
-from workflow_study import LIMIT, canonical, digest, mapping, name, read
+from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, mapping, name, read
 
 SCHEMA = "exoverse.harbor-study.v1"
 TRIAL_BOOKKEEPING = {"job_id", "trial_name", "trials_dir"}
@@ -18,7 +19,7 @@ def _number(value):
     return value
 
 
-def compare(baseline, candidate, trials, parent_sha):
+def compare(baseline, candidate, trials, parent_sha, task_manifest=None):
     expected = branch(baseline, parent_sha, "agent", candidate["protocol"]["variables"]["agent"])
     if canonical(expected) != canonical(candidate):
         raise ValueError("Expected a verified branch changing only the Harbor agent.")
@@ -30,6 +31,13 @@ def compare(baseline, candidate, trials, parent_sha):
         fingerprint = env["input_manifest_sha256"]
         if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
             raise ValueError("Expected a SHA-256 fingerprint for the Harbor input manifest.")
+    if "input_manifest_schema" in env:
+        fields.add("input_manifest_schema")
+        if env["input_manifest_schema"] != TASK_MANIFEST_SCHEMA or task_manifest is None:
+            raise ValueError("Provide the task manifest bound to the frozen Harbor protocol.")
+        verify_manifest(canonical(task_manifest), env["input_manifest_sha256"])
+    elif task_manifest is not None:
+        raise ValueError("The frozen Harbor protocol does not bind a portable task manifest.")
     mapping(env, fields, "Harbor environment")
     if env["adapter"] != "harbor":
         raise ValueError("The frozen environment must use Harbor.")
@@ -84,8 +92,11 @@ def compare(baseline, candidate, trials, parent_sha):
                         "passed": rewards[key] >= minimum} for key, minimum in thresholds.items()}
         results.append({"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,
                         "passed": all(score["passed"] for score in scores.values())})
-    return {"schema": SCHEMA, "baseline": baseline, "candidate": candidate, "trials": trials,
-            "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
+    report = {"schema": SCHEMA, "baseline": baseline, "candidate": candidate, "trials": trials,
+              "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
+    if task_manifest is not None:
+        report["task_manifest"] = task_manifest
+    return report
 
 
 def verify_evidence(raw, fingerprint):
@@ -95,7 +106,7 @@ def verify_evidence(raw, fingerprint):
         raise ValueError("Evidence fingerprint differs.")
     supplied = decode(raw)
     baseline = supplied["baseline"]
-    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)))
+    report = compare(baseline, supplied["candidate"], supplied["trials"], digest(canonical(baseline)), supplied.get("task_manifest"))
     if canonical(report) != raw:
         raise ValueError("Harbor results did not reproduce.")
     return report
@@ -114,6 +125,8 @@ def cli(argv):
     ingest.add_argument("--parent-sha256", required=True)
     ingest.add_argument("--candidate-sha256", required=True)
     ingest.add_argument("--out", type=Path, required=True)
+    ingest.add_argument("--task-dir", type=Path)
+    ingest.add_argument("--task-manifest", type=Path)
     verify = commands.add_parser("verify")
     verify.add_argument("evidence", type=Path)
     verify.add_argument("--sha256", required=True)
@@ -127,8 +140,15 @@ def cli(argv):
             child = decode(candidate)
             if canonical(child) != candidate:
                 raise ValueError("Candidate protocol bytes are not canonical.")
-            report = compare(load_frozen(args.baseline), child,
-                             [load(args.baseline_trial), load(args.candidate_trial)], args.parent_sha256)
+            baseline = load_frozen(args.baseline)
+            if (args.task_dir is None) != (args.task_manifest is None):
+                raise ValueError("Supply both --task-dir and --task-manifest.")
+            task_manifest = None
+            if args.task_manifest is not None:
+                fingerprint = baseline["protocol"]["environment"].get("input_manifest_sha256")
+                task_manifest = verify_manifest(read(args.task_manifest, EVIDENCE_LIMIT), fingerprint, args.task_dir)
+            report = compare(baseline, child, [load(args.baseline_trial), load(args.candidate_trial)],
+                             args.parent_sha256, task_manifest)
             raw = canonical(report)
             if len(raw) > LIMIT:
                 raise ValueError("Harbor study evidence exceeds 64 KiB.")
