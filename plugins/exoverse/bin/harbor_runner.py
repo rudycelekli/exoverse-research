@@ -8,9 +8,9 @@ from pathlib import Path
 import subprocess
 import sys
 
-from harbor_study import compare, finished_without_error
+from harbor_study import compare, finished_without_error, validate_comparison
 from harbor_task import SCHEMA, stage_task, verify_manifest
-from research_spec import branch, load, load_frozen
+from research_spec import decode, load, load_frozen
 from workflow_study import EVIDENCE_LIMIT, canonical, digest, read
 
 ARMS = ("baseline", "candidate")
@@ -26,9 +26,6 @@ def load_plan(args):
     first, second = (plan["variables"]["agent"] for plan in (before, after))
     if any(not isinstance(agent, str) or agent not in CONTROLS for agent in (first, second)):
         raise ValueError("This local runner accepts Harbor's nop and oracle controls.")
-    expected = branch(baseline, args.parent_sha256, "agent", second)
-    if canonical(expected) != canonical(candidate):
-        raise ValueError("Expected a verified branch changing only the Harbor agent.")
     env = before["environment"]
     if env.get("adapter") != "harbor" or env.get("input_manifest_schema") != SCHEMA:
         raise ValueError("Use harbor task-bind to freeze the protocol and task manifest.")
@@ -60,6 +57,7 @@ def binding(task, baseline, raw):
 def execute(args):
     baseline, candidate, agents = load_plan(args)
     raw = read(args.manifest, EVIDENCE_LIMIT)
+    validate_comparison(baseline, candidate, args.parent_sha256, decode(raw))
     binding(args.task, baseline, raw)
     output = args.out.resolve()
     if output.is_relative_to(args.task.resolve()):

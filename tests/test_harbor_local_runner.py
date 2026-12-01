@@ -97,3 +97,21 @@ class LocalHarborRunnerTest(unittest.TestCase):
                 self.assertFalse((args.out / "evidence.json").exists())
                 failed = json.loads((args.out / "run.json").read_bytes())
                 self.assertEqual(failed["status"], {"baseline": "unscored", "candidate": "not_run"})
+
+                for changes, message in (
+                    ({"seeds": [1]}, "seed placeholder"),
+                    ({"rubric": {"minimum_rewards": {"reviewed": "invalid"}}}, "finite numbers"),
+                ):
+                    with self.subTest(changes=changes):
+                        invalid = {**baseline, "protocol": {**baseline["protocol"], **changes}}
+                        args.parent_sha256 = digest(canonical(invalid))
+                        child = branch(invalid, args.parent_sha256, "agent", "oracle")
+                        args.candidate_sha256 = digest(canonical(child))
+                        baseline_path.write_bytes(canonical(invalid))
+                        candidate_path.write_bytes(canonical(child))
+                        args.out = root / "rejected"
+                        launches.clear()
+                        with self.assertRaisesRegex(ValueError, message):
+                            harbor_runner.execute(args)
+                        self.assertEqual(launches, [])
+                        self.assertFalse(args.out.exists())

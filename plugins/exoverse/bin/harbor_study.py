@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import re
 from pathlib import Path, PurePosixPath
 
@@ -14,8 +15,8 @@ TRIAL_BOOKKEEPING = {"job_id", "trial_name", "trials_dir"}
 
 
 def _number(value):
-    if type(value) not in (float, int):
-        raise ValueError("Harbor rewards and rubric thresholds must be numbers.")
+    if type(value) not in (float, int) or (isinstance(value, float) and not math.isfinite(value)):
+        raise ValueError("Harbor rewards and rubric thresholds must be finite numbers.")
     return value
 
 
@@ -35,7 +36,7 @@ def comparable_config(trial, staged_path):
     return settings
 
 
-def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None):
+def validate_comparison(baseline, candidate, parent_sha, task_manifest):
     expected = branch(baseline, parent_sha, "agent", candidate["protocol"]["variables"]["agent"])
     if canonical(expected) != canonical(candidate):
         raise ValueError("Expected a verified branch changing only the Harbor agent.")
@@ -63,6 +64,15 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_
     thresholds = rubric["minimum_rewards"]
     if not isinstance(thresholds, dict) or not thresholds:
         raise ValueError("Provide at least one named minimum reward.")
+    for criterion, minimum in thresholds.items():
+        if not isinstance(criterion, str) or not criterion.strip():
+            raise ValueError("Provide nonempty names for all Harbor rewards.")
+        _number(minimum)
+    return env, thresholds
+
+
+def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_task_paths=None):
+    env, thresholds = validate_comparison(baseline, candidate, parent_sha, task_manifest)
     if not isinstance(trials, list) or len(trials) != 2:
         raise ValueError("Exactly two Harbor trial records are required.")
     if not env["task_checksum"] or trials[0]["id"] == trials[1]["id"]:
@@ -114,7 +124,7 @@ def compare(baseline, candidate, trials, parent_sha, task_manifest=None, staged_
         results.append({"arm": arm, "agent": agent, "trial_id": trial["id"], "rubric": scores,
                         "passed": all(score["passed"] for score in scores.values())})
     report = {"schema": SCHEMA, "baseline": baseline, "candidate": candidate, "trials": trials,
-              "results": results, "judge_status": "pending" if plan["judge"] is not None else "unconfigured"}
+              "results": results, "judge_status": "pending" if baseline["protocol"]["judge"] is not None else "unconfigured"}
     if task_manifest is not None:
         report["task_manifest"] = task_manifest
     if staged_task_paths is not None:
