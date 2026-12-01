@@ -1,0 +1,59 @@
+# Score structured deliverables with a frozen rubric
+
+Use this when an agent returns a JSON object and you have reference
+values for the fields you want to check. This workflow uses exact JSON
+comparison and integer weights and runs without a model account.
+
+Create `rubric.json` before collecting the outputs.
+
+```json
+{
+  "schema": "exoverse.structured-rubric.v1",
+  "criteria": {
+    "decision": {"weight": 3, "required": true},
+    "source": {"weight": 1, "required": false}
+  },
+  "references": {
+    "review-1": {"decision": "hold", "source": "record-7"}
+  }
+}
+```
+
+```sh
+plugin=plugins/exoverse/bin/exoverse-plugin
+"$plugin" rubric freeze rubric.json --out frozen.json
+```
+
+Retain the printed fingerprint. Collect one attempt per arm for each case
+and save them in `attempts.json`.
+
+```json
+{
+  "review-1": {
+    "baseline": {"status": "error"},
+    "candidate": {"status": "completed", "output": {"decision": "hold"}}
+  }
+}
+```
+
+Set `rubric_sha` to the original fingerprint and run:
+
+```sh
+"$plugin" rubric score frozen.json attempts.json --rubric-sha256 "$rubric_sha" --out receipt.json
+```
+
+An error or missing attempt has a null score. A completed attempt missing
+a field earns no points for that field and the receipt marks the criterion
+as missing. This example gives the candidate 3 of 4 points and reports
+that all required criteria passed.
+
+Send the reviewed receipt and its original fingerprint to the recipient.
+It embeds the reference values and supplied outputs, so use shareable
+data. The recipient sets `receipt_sha` to the original fingerprint and runs:
+
+```sh
+"$plugin" rubric verify receipt.json --sha256 "$receipt_sha"
+```
+
+Replay recomputes the weighted results. The retained fingerprint establishes
+which inputs to compare and does not establish their origin or timestamp.
