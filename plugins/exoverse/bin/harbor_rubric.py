@@ -89,6 +89,7 @@ def browser_report(linked, fingerprint):
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin harbor-rubric")
     commands = parser.add_subparsers(dest="mode", required=True)
+    commands.add_parser("browser", help="Start the offline browser verifier.")
     score = commands.add_parser("score")
     for field in ("harbor", "rubric", "outputs"):
         score.add_argument(field, type=Path)
@@ -101,6 +102,10 @@ def cli(argv):
     verify.add_argument("--html", type=Path, help="Write a standalone browser report after replay.")
     args = parser.parse_args(argv)
     try:
+        if args.mode == "browser":
+            from harbor_browser import serve
+
+            return serve()
         if args.mode == "score":
             result = link(read(args.harbor, EVIDENCE_LIMIT), args.harbor_sha256,
                           decode(read(args.rubric, EVIDENCE_LIMIT)), args.rubric_sha256,
