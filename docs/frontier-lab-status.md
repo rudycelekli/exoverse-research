@@ -49,3 +49,6 @@ The public release remains v0.6.7.
 
 Local engineering and offline qualification can proceed independently
 of publication, live execution and partner availability.
+
+The [ThinkingBox cloud-drive study](thinkingbox-study.md) runs two scripted
+policies in resettable MCP sessions and verifies terminal state offline.
