@@ -3,7 +3,7 @@
 import argparse
 import http.client
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from research_spec import decode
@@ -21,6 +21,38 @@ TASK = {
 }
 
 
+AUTHOR_FIELDS = {"question", "initial_files", "target", "marker"}
+
+
+def freeze_scenario(draft):
+    mapping(draft, AUTHOR_FIELDS, "ThinkingBox scenario")
+    for field, limit in (("question", 1000), ("marker", 1000)):
+        value = draft[field]
+        if not isinstance(value, str) or not value.strip() or len(value) > limit:
+            raise ValueError(f"Supply nonempty {field} text up to {limit} characters.")
+    files = draft["initial_files"]
+    if not isinstance(files, dict) or not 2 <= len(files) <= 12:
+        raise ValueError("Supply 2 to 12 synthetic files, including an unrelated file.")
+    for path, content in files.items():
+        posix = PurePosixPath(path)
+        if (posix.is_absolute() or ".." in posix.parts or posix.as_posix() != path
+                or path == "." or len(path) > 200 or any(ord(char) < 32 for char in path)
+                or "\\" in path):
+            raise ValueError("File paths must be normalized relative POSIX paths.")
+        if not isinstance(content, str) or len(content) > 1000:
+            raise ValueError("Supply text content up to 1000 characters per file.")
+    if not isinstance(draft["target"], str) or draft["target"] not in files:
+        raise ValueError("The target must be a seeded file.")
+    return {**TASK, **draft}
+
+
+def validate_task(task):
+    mapping(task, set(TASK), "Frozen ThinkingBox task")
+    if canonical(freeze_scenario({key: task[key] for key in AUTHOR_FIELDS})) != canonical(task):
+        raise ValueError("The frozen ThinkingBox policy or rubric differs.")
+
+
+
 def arguments(task, preserve):
     prefix = task["initial_files"][task["target"]] + "\n" if preserve else ""
     return {"path": task["target"], "text_content": prefix + task["marker"], "overwrite": True}
@@ -35,8 +67,7 @@ def project_state(snapshot):
 
 
 def replay(task, observations):
-    if canonical(task) != canonical(TASK):
-        raise ValueError("The frozen ThinkingBox task differs.")
+    validate_task(task)
     mapping(observations, set(task["arms"]), "Observed arms")
     rows = {}
     start = {"files": task["initial_files"], "effects": []}
@@ -82,28 +113,33 @@ def request(port, endpoint, session, **fields):
         connection.close()
 
 
-def run(port):
+def run(port, task=TASK):
     seed = {"cloud_drive": {"files": [{"path": path, "text_content": value}
-                                    for path, value in TASK["initial_files"].items()]}}
+                                    for path, value in task["initial_files"].items()]}}
     observations = {}
-    for arm, preserve in TASK["arms"].items():
+    for arm, preserve in task["arms"].items():
         session = uuid4().hex
         request(port, "session_create", session, server_config=seed, available_tools=["upload_file"])
         try:
             before = project_state(request(port, "get_effects", session))
             tool = decode(request(port, "call_tool", session, tool_name="upload_file",
-                                  arguments=arguments(TASK, preserve)))
+                                  arguments=arguments(task, preserve)))
             after = project_state(request(port, "get_effects", session))
             observations[arm] = {"before": before, "after": after, "tool_result": tool}
         finally:
             request(port, "session_destroy", session)
-    return replay(TASK, observations)
+    return replay(task, observations)
 
 
 def cli(argv):
     parser = argparse.ArgumentParser(prog="exoverse-plugin thinkingbox")
     modes = parser.add_subparsers(dest="mode", required=True)
+    freeze = modes.add_parser("freeze")
+    freeze.add_argument("scenario", type=Path)
+    freeze.add_argument("--out", type=Path, required=True)
     execute = modes.add_parser("run")
+    execute.add_argument("--scenario", type=Path)
+    execute.add_argument("--scenario-sha256")
     execute.add_argument("--port", type=int, required=True)
     execute.add_argument("--out", type=Path, required=True)
     verify = modes.add_parser("verify")
@@ -111,11 +147,30 @@ def cli(argv):
     verify.add_argument("--sha256", required=True)
     args = parser.parse_args(argv)
     try:
+        if args.mode == "freeze":
+            raw = canonical(freeze_scenario(decode(read(args.scenario))))
+            with args.out.open("xb") as output:
+                output.write(raw)
+            print(json.dumps({"sha256": digest(raw)}))
+            return 0
         if args.mode == "run":
             if not 1 <= args.port <= 65535:
                 raise ValueError("Supply a valid loopback port.")
-            report = run(args.port)
+            if (args.scenario is None) != (args.scenario_sha256 is None):
+                raise ValueError("Provide both --scenario and --scenario-sha256.")
+            task = TASK
+            if args.scenario is not None:
+                frozen = read(args.scenario)
+                if digest(frozen) != args.scenario_sha256:
+                    raise ValueError("The scenario fingerprint differs.")
+                task = decode(frozen)
+                validate_task(task)
+                if canonical(task) != frozen:
+                    raise ValueError("The frozen scenario must use canonical JSON.")
+            report = run(args.port, task)
             raw = canonical(report)
+            if len(raw) > EVIDENCE_LIMIT:
+                raise ValueError("ThinkingBox receipt exceeds the evidence limit.")
             with args.out.open("xb") as output:
                 output.write(raw)
         else:

@@ -28,3 +28,8 @@ standard library and does not contact the proxy.
 Run both arms against the upstream proxy. Replay the final file state and
 criterion results from the packaged verifier with networking disabled.
 Reject changes to the receipt even when its fingerprint is recomputed.
+
+The authoring entry point accepts synthetic seed files, a target and a
+marker. It freezes the same policy and rubric contract. A custom launch
+checks both the retained fingerprint and canonical bytes before contacting
+the proxy. Built-in receipts remain replayable.

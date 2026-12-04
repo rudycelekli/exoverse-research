@@ -32,3 +32,17 @@ class ThinkingBoxReplayTest(unittest.TestCase):
         changed["candidate"]["after"]["effects"] = []
         with self.assertRaisesRegex(ValueError, "final state did not reproduce"):
             replay(TASK, changed)
+
+    def test_freezes_custom_inputs_and_rejects_paths_and_policy_drift(self):
+        from thinkingbox_study import freeze_scenario, validate_task
+
+        draft = {"question": "Keep the original?", "target": "Reviews/approval.txt",
+                 "initial_files": {"Reviews/approval.txt": "Approved", "Other.txt": "Keep"},
+                 "marker": "Archived"}
+        frozen = freeze_scenario(draft)
+        validate_task(frozen)
+        self.assertEqual(arguments(frozen, True)["text_content"], "Approved\nArchived")
+        with self.assertRaisesRegex(ValueError, "policy or rubric"):
+            validate_task({**frozen, "arms": {"baseline": True, "candidate": True}})
+        with self.assertRaisesRegex(ValueError, "relative POSIX"):
+            freeze_scenario({**draft, "initial_files": {"../approval.txt": "Bad", "Other.txt": "Keep"}})
