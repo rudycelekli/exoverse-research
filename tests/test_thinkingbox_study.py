@@ -46,3 +46,15 @@ class ThinkingBoxReplayTest(unittest.TestCase):
             validate_task({**frozen, "arms": {"baseline": True, "candidate": True}})
         with self.assertRaisesRegex(ValueError, "relative POSIX"):
             freeze_scenario({**draft, "initial_files": {"../approval.txt": "Bad", "Other.txt": "Keep"}})
+
+    def test_preflights_unicode_expansion_and_receipt_size(self):
+        from thinkingbox_study import freeze_scenario, preflight
+
+        draft = {"question": "Keep the original?", "target": "file-0.txt",
+                 "initial_files": {f"file-{index}.txt": "😀" * 1000 for index in range(12)},
+                 "marker": "Archived"}
+        with self.assertRaisesRegex(ValueError, "Frozen scenario exceeds"):
+            preflight(freeze_scenario(draft))
+        draft["initial_files"] = {f"file-{index}.txt": "😀" * 1000 for index in range(5)}
+        with self.assertRaisesRegex(ValueError, "Predicted ThinkingBox receipt exceeds"):
+            preflight(freeze_scenario(draft))

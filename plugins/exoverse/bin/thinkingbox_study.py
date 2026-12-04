@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from research_spec import decode
-from workflow_study import EVIDENCE_LIMIT, canonical, digest, mapping, read
+from workflow_study import EVIDENCE_LIMIT, LIMIT, canonical, digest, mapping, read
 
 SCHEMA = "exoverse.thinkingbox-cloud-drive.v1"
 TASK = {
@@ -66,18 +66,36 @@ def project_state(snapshot):
     return {"files": files, "effects": drive["effects"]}
 
 
+def starting_state(task):
+    return {"files": task["initial_files"], "effects": []}
+
+
+def terminal_state(task, preserve):
+    args = arguments(task, preserve)
+    effect = {"type": "overwrite", "path": args["path"], "text_content": args["text_content"]}
+    return {"files": {**task["initial_files"], args["path"]: args["text_content"]},
+            "effects": [effect]}
+
+
+def preflight(task):
+    if len(canonical(task)) > LIMIT:
+        raise ValueError("Frozen scenario exceeds 64 KiB.")
+    expected = {arm: {"before": starting_state(task), "after": terminal_state(task, preserve),
+                      "tool_result": {"status": "ok"}} for arm, preserve in task["arms"].items()}
+    if len(canonical(replay(task, expected))) > EVIDENCE_LIMIT:
+        raise ValueError("Predicted ThinkingBox receipt exceeds 256 KiB.")
+
+
+
 def replay(task, observations):
     validate_task(task)
     mapping(observations, set(task["arms"]), "Observed arms")
     rows = {}
-    start = {"files": task["initial_files"], "effects": []}
+    start = starting_state(task)
     expected_text = arguments(task, True)["text_content"]
     for arm, preserve in task["arms"].items():
         observed = mapping(observations[arm], {"before", "after", "tool_result"}, "Arm observation")
-        args = arguments(task, preserve)
-        effect = {"type": "overwrite", "path": args["path"], "text_content": args["text_content"]}
-        expected = {"files": {**task["initial_files"], args["path"]: args["text_content"]},
-                    "effects": [effect]}
+        expected = terminal_state(task, preserve)
         if observed["before"] != start:
             raise ValueError(f"{arm} did not start with the frozen files and an empty effect log.")
         if observed["tool_result"] != {"status": "ok"} or observed["after"] != expected:
@@ -87,7 +105,7 @@ def replay(task, observations):
             final["files"][task["target"]] == expected_text,
             all(final["files"][path] == value for path, value in task["initial_files"].items()
                 if path != task["target"]),
-            final["effects"] == [effect],
+            final["effects"] == expected["effects"],
         )))
         rows[arm] = {"criteria": criteria, "score": sum(criteria.values()), "possible": len(criteria)}
     return {"schema": SCHEMA, "task": task, "task_sha256": digest(canonical(task)),
@@ -148,7 +166,9 @@ def cli(argv):
     args = parser.parse_args(argv)
     try:
         if args.mode == "freeze":
-            raw = canonical(freeze_scenario(decode(read(args.scenario))))
+            task = freeze_scenario(decode(read(args.scenario)))
+            preflight(task)
+            raw = canonical(task)
             with args.out.open("xb") as output:
                 output.write(raw)
             print(json.dumps({"sha256": digest(raw)}))
@@ -167,6 +187,7 @@ def cli(argv):
                 validate_task(task)
                 if canonical(task) != frozen:
                     raise ValueError("The frozen scenario must use canonical JSON.")
+            preflight(task)
             report = run(args.port, task)
             raw = canonical(report)
             if len(raw) > EVIDENCE_LIMIT:

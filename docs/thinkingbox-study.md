@@ -78,3 +78,7 @@ The receipt carries the frozen task and its fingerprint. The offline
 `thinkingbox verify` invocation above accepts a custom receipt the same way
 as the starter receipt. Other ThinkingBox MCP servers, tool sequences,
 and upstream benchmark scenario YAML are outside this adapter's scope.
+
+Freeze and run check the serialized scenario and predicted receipt size.
+If a scenario exceeds either limit, shorten the seed file contents before
+freezing again.
