@@ -122,3 +122,13 @@ fingerprint in `rubric.structured_rubric_sha256` alongside
 The linked scoring and verification commands require that exact rubric.
 Earlier protocols without a rubric fingerprint can still replay their
 separately supplied rubrics.
+
+Add `--html review.html` to `harbor-rubric verify` to write a standalone
+browser report after successful replay. Open the file offline to inspect
+coverage, paired deltas and criterion results. Keep the linked receipt and
+its trusted fingerprint for independent verification.
+
+To verify directly from a browser, run `exoverse-plugin harbor-rubric browser`
+and open the printed loopback URL. Select the linked receipt and enter
+its trusted fingerprint. The local service uses the same verifier as
+the CLI and keeps the submitted bytes in memory. Stop it with Ctrl+C.

@@ -98,7 +98,13 @@ class HarborStudyTest(unittest.TestCase):
                          "--rubric-sha256", rubric_sha, "--out", linked)
             self.assertEqual(scored["analysis"]["matched_cases"], 1)
             self.assertEqual(scored["analysis"]["unmatched_cases"], 1)
-            verified = cli("harbor-rubric", "verify", linked, "--sha256", scored["sha256"])
+            html = root / "review.html"
+            verified = cli("harbor-rubric", "verify", linked, "--sha256", scored["sha256"], "--html", html)
+            self.assertIn("Criterion outcomes", html.read_text())
+            self.assertIn(scored["sha256"], html.read_text())
+            rejected_html = root / "rejected.html"
+            cli("harbor-rubric", "verify", linked, "--sha256", "0" * 64, "--html", rejected_html, code=1)
+            self.assertFalse(rejected_html.exists())
             self.assertTrue(verified["verified"])
             for project in (sender, recipient):
                 cli("project", project, "import", linked, "--sha256", scored["sha256"])

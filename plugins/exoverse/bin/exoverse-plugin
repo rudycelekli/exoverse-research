@@ -73,7 +73,7 @@ def main(argv):
         return rubric_cli(argv[1:])
     if argv[:1] == ["review"]:
         return review_cli(argv[1:])
-    print("Usage: exoverse-plugin environments | harbor-rubric [score|verify] | harbor [import|verify|task-freeze|task-verify|task-bind|task-stage|run-local] | judge [lock-labels|calibrate|verify] | spec [freeze|branch|verify] | project DATABASE [init|run|import|export|list|draft|verify] | starter [run|verify] | paired [run|analyze|key|score|verify|reproduce] | experiment [run|verify] | collect | workflow [run|live|verify|checkpoint|restore] | rubric [freeze|score|verify|analyze] | review | mcp starter")
+    print("Usage: exoverse-plugin environments | harbor-rubric [score|verify|browser] | harbor [import|verify|task-freeze|task-verify|task-bind|task-stage|run-local] | judge [lock-labels|calibrate|verify] | spec [freeze|branch|verify] | project DATABASE [init|run|import|export|list|draft|verify] | starter [run|verify] | paired [run|analyze|key|score|verify|reproduce] | experiment [run|verify] | collect | workflow [run|live|verify|checkpoint|restore] | rubric [freeze|score|verify|analyze] | review | mcp starter")
     return 0 if argv in ([], ["--help"]) else 2
 
 
