@@ -200,3 +200,79 @@ full corpus and raw-answer replay, also keep the Harbor run directory and use
 the retrieval verifier above. The paired section rechecks the exact-match
 calculation using the locked answer hashes. The paper reports both rubrics
 individually.
+
+### Freeze a Harbor task directory
+
+For a task you can use locally, retain its original directory and freeze its
+paths, file bytes and executable bits before starting a study.
+
+```sh
+plugin=plugins/exoverse/bin/exoverse-plugin
+"$plugin" harbor task-freeze /path/to/task --out task-manifest.json
+"$plugin" harbor task-verify /path/to/task task-manifest.json --sha256 "$manifest_sha"
+```
+
+Set `manifest_sha` to the fingerprint printed by the freeze command.
+Keep the manifest outside the task directory. Verification requires the task
+files, the manifest, and the independently retained fingerprint. The manifest
+contains paths and hashes, including paths to any hidden references. Review
+it before sharing. This check does not launch Harbor or certify the task.
+
+To bind those verified files and your draft rubric to the same protocol,
+create a Harbor research spec JSON using the fields in the frozen protocol
+section above. Then freeze it with the verified task manifest:
+
+```sh
+"$plugin" harbor task-bind /path/to/task task-manifest.json protocol.json \
+  --sha256 "$manifest_sha" --out baseline.json
+```
+
+The result prints the baseline fingerprint for `spec branch`. The frozen
+protocol includes the manifest fingerprint and the original rubric. Retain
+the manifest and both fingerprints. Validate the actual Harbor task name
+and checksum separately before running.
+
+When importing completed trials from a task-bound protocol, pass both
+`--task-dir /path/to/task` and `--task-manifest task-manifest.json`.
+The importer checks the directory again and includes the manifest in
+the exported receipt. Offline verification checks its fingerprint and
+recomputes scores from the recorded rewards. Import does not establish
+which bytes the Harbor runner actually used.
+
+To prepare independent inputs for the two Harbor runs, stage the frozen task:
+
+```sh
+"$plugin" harbor task-stage /path/to/task task-manifest.json \
+  --sha256 "$manifest_sha" --out staged
+```
+
+The command creates and verifies separate baseline and candidate directories.
+It preserves the task directory name in both arms. It does not start Harbor
+or isolate the runtime. Use the printed paths in the two trial launches.
+
+### Run a local Harbor control comparison
+
+Use a trusted task directory with Harbor's `no-network` policy, Docker, and
+a Python environment with Harbor installed. Set the frozen task name and
+checksum to the values from Harbor's `Task` loader. This comparison uses
+`nop` and `oracle`, a zero model budget, and no model judge. An oracle run
+requires a task solution.
+
+```sh
+python plugins/exoverse/bin/exoverse-plugin harbor run-local \
+  /path/to/task task-manifest.json baseline.json candidate.json \
+  --parent-sha256 "$baseline_sha" --candidate-sha256 "$candidate_sha" --out run
+```
+
+Use `--prepare-only` to validate the inputs and stage both task copies
+without starting Docker. Set `DOCKER_HOST` when your Docker daemon uses a
+non-default socket. Run outputs and logs may contain task data. The
+`run.json` status distinguishes an unscored launch from an imported result.
+Use `harbor verify` with the retained evidence fingerprint after a successful run.
+
+Use `harbor import --retain-unscored` with two retained Harbor records
+when an arm failed or lacks the required verifier rewards. The evidence
+carries a reason and null rubric and pass values for unscored arms.
+A completed trial with a measured zero still has a score. Replay checks both
+outcomes against the retained records, including when they appear in a project
+paper.
