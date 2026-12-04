@@ -49,3 +49,6 @@ The public release remains v0.6.7.
 
 Local engineering and offline qualification can proceed independently
 of publication, live execution and partner availability.
+
+See the [stateful environment roadmap](stateful-environment-roadmap.md) for
+ThinkingBox, TheAgentCompany, AgentLab, and the P1 integration candidates.
